@@ -1,0 +1,4 @@
+models:
+  shape: {executor: claude-code, model: claude-sonnet-5-5, effort: high}
+  build: {provider: chatgpt, model: gpt-6.1-terra, effort: high}
+  review: {provider: chatgpt, model: gpt-6.1-terra, effort: medium}

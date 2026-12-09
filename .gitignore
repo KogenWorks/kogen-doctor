@@ -1,2 +1,3 @@
 # Kogen's local, never-committed state (setup results, readiness evidence, runs).
 .kogen/local/
+/kogen-doctor

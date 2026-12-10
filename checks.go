@@ -1,0 +1,123 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+const checkLimit = 15 * time.Minute
+
+type check struct {
+	Name string `yaml:"name"`
+	Run  string `yaml:"run"`
+}
+
+type checkResult struct {
+	Check    check
+	ExitCode int
+	Duration time.Duration
+	Output   string
+}
+
+func runCheck(repo string, c check, limit time.Duration) checkResult {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "sh", "-c", c.Run)
+	cmd.Dir = repo
+	// Kill the entire shell job so children cannot outlive the deadline or
+	// keep the combined-output pipe open after the shell has been killed.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	start := time.Now()
+	output, err := cmd.CombinedOutput()
+	result := checkResult{Check: c, Duration: time.Since(start), Output: string(output)}
+	if err != nil {
+		result.ExitCode = -1
+		if exit, ok := err.(*exec.ExitError); ok {
+			result.ExitCode = exit.ExitCode()
+		} else {
+			result.Output += "\n" + err.Error() + "\n"
+		}
+	}
+	if ctx.Err() == context.DeadlineExceeded {
+		result.ExitCode = -1
+		result.Output = strings.TrimSuffix(result.Output, "\n") + "\ntimed out after " + limit.String() + "\n"
+	}
+	return result
+}
+
+func renderReport(repo string, start time.Time, results []checkResult) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "# Checks for %s — %s\n\n", repo, start.UTC().Format(time.RFC3339))
+	passed := 0
+	for _, r := range results {
+		fmt.Fprintf(&b, "## %s\n\nCommand: `%s`\n\nExit code: %d\n\nDuration: %.3f seconds\n\n", r.Check.Name, r.Check.Run, r.ExitCode, r.Duration.Seconds())
+		if r.ExitCode == 0 {
+			passed++
+		} else {
+			lines := strings.Split(strings.TrimSuffix(r.Output, "\n"), "\n")
+			if len(lines) > 40 {
+				lines = lines[len(lines)-40:]
+			}
+			// Use a fence longer than any run in the output so output remains literal.
+			fence := "```"
+			for strings.Contains(r.Output, fence) {
+				fence += "`"
+			}
+			fmt.Fprintf(&b, "%s\n%s\n%s\n\n", fence, strings.Join(lines, "\n"), fence)
+		}
+	}
+	fmt.Fprintf(&b, "passed %d of %d\n", passed, len(results))
+	return b.String()
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	fail := func(code int, message string) int {
+		fmt.Fprintln(stderr, strings.Join(strings.Fields(message), " "))
+		return code
+	}
+	if len(args) < 2 || args[0] != "checks" || (len(args) != 2 && (len(args) != 4 || args[2] != "--out")) {
+		return fail(2, "usage: kogen-doctor checks <repo-dir> [--out <file>]")
+	}
+	repo := args[1]
+	configPath := filepath.Join(repo, ".kogen", "project.yaml")
+	data, err := os.ReadFile(configPath)
+	if err != nil {
+		return fail(2, err.Error())
+	}
+	var config struct {
+		Commands struct {
+			Checks []check `yaml:"checks"`
+		} `yaml:"commands"`
+	}
+	if err := yaml.Unmarshal(data, &config); err != nil {
+		return fail(2, configPath+": "+err.Error())
+	}
+	if len(config.Commands.Checks) == 0 {
+		return fail(2, configPath+": no commands.checks")
+	}
+	start := time.Now()
+	results := make([]checkResult, 0, len(config.Commands.Checks))
+	for _, c := range config.Commands.Checks {
+		results = append(results, runCheck(repo, c, checkLimit))
+	}
+	report := renderReport(repo, start, results)
+	if len(args) == 4 {
+		err = os.WriteFile(args[3], []byte(report), 0644)
+	} else {
+		_, err = io.WriteString(stdout, report)
+	}
+	if err != nil {
+		return fail(1, err.Error())
+	}
+	return 0
+}

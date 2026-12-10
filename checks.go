@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -68,7 +69,7 @@ func runCheck(repo string, c check, limit time.Duration) checkResult {
 	return result
 }
 
-func renderReport(repo string, start time.Time, results []checkResult) string {
+func renderReport(repo string, start time.Time, results []checkResult, review *principlesReview) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Checks for %s — %s\n\n", repo, start.UTC().Format(time.RFC3339))
 	passed := 0
@@ -88,6 +89,9 @@ func renderReport(repo string, start time.Time, results []checkResult) string {
 			}
 			fmt.Fprintf(&b, "%s\n%s\n%s\n\n", fence, strings.Join(lines, "\n"), fence)
 		}
+	}
+	if review != nil {
+		renderReview(&b, *review)
 	}
 	fmt.Fprintf(&b, "passed %d of %d\n", passed, len(results))
 	return b.String()
@@ -124,7 +128,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	for _, c := range checks {
 		results = append(results, runCheck(repo, c, checkLimit))
 	}
-	report := renderReport(repo, start, results)
+	review := reviewPrinciples(repo, &http.Client{Timeout: reviewLimit}, reviewEndpoint, os.Getenv("OPENAI_API_KEY"))
+	report := renderReport(repo, start, results, &review)
 	if len(args) == 3 {
 		err = os.WriteFile(args[2], []byte(report), 0644)
 	} else {

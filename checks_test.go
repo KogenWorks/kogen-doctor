@@ -18,7 +18,7 @@ func TestReportTail(t *testing.T) {
 			for i := 1; i <= count; i++ {
 				fmt.Fprintf(&output, "line-%d\n", i)
 			}
-			report := renderReport("repo", time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), []checkResult{{Check: check{Name: "bad", Run: "command"}, ExitCode: 3, Output: output.String()}})
+			report := renderReport("repo", time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), []checkResult{{Check: check{Name: "bad", Run: "command"}, ExitCode: 3, Output: output.String()}}, nil)
 			start := 1
 			if count > 40 {
 				start = count - 39
@@ -61,7 +61,7 @@ func TestRunCheck(t *testing.T) {
 		if r.Duration > 5*time.Second {
 			t.Fatalf("timeout did not promptly terminate children: %s", r.Duration)
 		}
-		report := renderReport(repo, time.Now(), []checkResult{r})
+		report := renderReport(repo, time.Now(), []checkResult{r}, nil)
 		if !strings.Contains(report, "timed out") || !strings.HasSuffix(report, "passed 0 of 1\n") {
 			t.Fatal(report)
 		}

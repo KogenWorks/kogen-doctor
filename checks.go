@@ -21,7 +21,6 @@ type check struct {
 	Name string `yaml:"name"`
 	Run  string `yaml:"run"`
 }
-
 type checkResult struct {
 	Check    check
 	ExitCode int
@@ -130,6 +129,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	review := reviewPrinciples(repo, &http.Client{Timeout: reviewLimit}, reviewEndpoint, os.Getenv("OPENAI_API_KEY"))
 	report := renderReport(repo, start, results, &review)
+	hasModules, findings := inspectPaths(repo)
+	if hasModules {
+		report += "\n" + renderPaths(repo, findings)
+	}
 	if len(args) == 3 {
 		err = os.WriteFile(args[2], []byte(report), 0644)
 	} else {
@@ -137,6 +140,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if err != nil {
 		return fail(1, err.Error())
+	}
+	if len(findings) > 0 {
+		return 1
 	}
 	return 0
 }

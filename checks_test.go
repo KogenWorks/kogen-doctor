@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -127,5 +128,44 @@ func TestOutputWriteFailure(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(repo, "marker")); err != nil {
 		t.Fatal("check did not run before write failure:", err)
+	}
+}
+
+func TestChecksForRepo(t *testing.T) {
+	base := []check{{Name: "ok", Run: "true"}}
+	credo := check{Name: "credo", Run: "mix credo --strict --format oneline"}
+	for _, tc := range []struct {
+		name       string
+		mix        string
+		unreadable bool
+		declared   []check
+		want       []check
+	}{
+		{name: "missing", declared: base, want: base},
+		{name: "other dependency", mix: "[{:credo, \"~> 1.7\"}]", declared: base, want: base},
+		{name: "name without colon", mix: "# kogen_credo is not used", declared: base, want: base},
+		{name: "dependency", mix: "[{:kogen_credo, \"~> 0.1\"}]", declared: base, want: append(append([]check{}, base...), credo)},
+		{name: "literal substring in comment", mix: "# :kogen_credo", declared: base, want: append(append([]check{}, base...), credo)},
+		{name: "unreadable", unreadable: true, declared: base, want: base},
+		{name: "declared credo", mix: ":kogen_credo", declared: []check{base[0], {Name: "credo", Run: "echo declared"}}, want: []check{base[0], {Name: "credo", Run: "echo declared"}}},
+		{name: "exact name match", mix: ":kogen_credo", declared: []check{{Name: "Credo", Run: "true"}}, want: []check{{Name: "Credo", Run: "true"}, credo}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := t.TempDir()
+			path := filepath.Join(repo, "mix.exs")
+			if tc.unreadable {
+				// A directory produces a read error even when tests run as root.
+				if err := os.Mkdir(path, 0700); err != nil {
+					t.Fatal(err)
+				}
+			} else if tc.mix != "" {
+				if err := os.WriteFile(path, []byte(tc.mix), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := checksForRepo(repo, tc.declared); !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("checks = %+v, want %+v", got, tc.want)
+			}
+		})
 	}
 }

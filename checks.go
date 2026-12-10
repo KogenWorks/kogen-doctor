@@ -28,6 +28,19 @@ type checkResult struct {
 	Output   string
 }
 
+func checksForRepo(repo string, declared []check) []check {
+	for _, c := range declared {
+		if c.Name == "credo" {
+			return declared
+		}
+	}
+	data, err := os.ReadFile(filepath.Join(repo, "mix.exs"))
+	if err != nil || !strings.Contains(string(data), ":kogen_credo") {
+		return declared
+	}
+	return append(declared, check{Name: "credo", Run: "mix credo --strict --format oneline"})
+}
+
 func runCheck(repo string, c check, limit time.Duration) checkResult {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
@@ -106,8 +119,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return fail(2, configPath+": no commands.checks")
 	}
 	start := time.Now()
-	results := make([]checkResult, 0, len(config.Commands.Checks))
-	for _, c := range config.Commands.Checks {
+	checks := checksForRepo(repo, config.Commands.Checks)
+	results := make([]checkResult, 0, len(checks))
+	for _, c := range checks {
 		results = append(results, runCheck(repo, c, checkLimit))
 	}
 	report := renderReport(repo, start, results)

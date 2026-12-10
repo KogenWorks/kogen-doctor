@@ -84,7 +84,7 @@ func TestConfigErrors(t *testing.T) {
 	for _, data := range []string{"version: 1\n", "commands: {}\n", "commands:\n  checks: []\n", "commands: ["} {
 		repo := project(t, data)
 		var stdout, stderr bytes.Buffer
-		code := run([]string{"checks", repo}, &stdout, &stderr)
+		code := run([]string{repo}, &stdout, &stderr)
 		if code != 2 || stdout.Len() != 0 || strings.Count(stderr.String(), "\n") != 1 || !strings.Contains(stderr.String(), "project.yaml") {
 			t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
 		}
@@ -92,9 +92,9 @@ func TestConfigErrors(t *testing.T) {
 }
 
 func TestUsage(t *testing.T) {
-	for _, args := range [][]string{nil, {"unknown"}, {"checks"}, {"checks", "repo", "--out"}, {"checks", "repo", "--unknown", "file"}} {
+	for _, args := range [][]string{nil, {"checks", "repo"}, {"repo", "--out"}, {"repo", "--unknown", "file"}, {"--unknown"}, {"repo", "extra"}, {"repo", "--out", "file", "extra"}} {
 		var stdout, stderr bytes.Buffer
-		if code := run(args, &stdout, &stderr); code != 2 || stdout.Len() != 0 || strings.Count(stderr.String(), "\n") != 1 {
+		if code := run(args, &stdout, &stderr); code != 2 || stdout.Len() != 0 || stderr.String() != "usage: kogen-doctor <repo-dir> [--out <file>]\n" {
 			t.Fatalf("args=%v code=%d stdout=%q stderr=%q", args, code, stdout.String(), stderr.String())
 		}
 	}
@@ -109,7 +109,7 @@ func TestOutputWrittenAfterAllChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
-	code := run([]string{"checks", repo, "--out", out}, &stdout, &stderr)
+	code := run([]string{repo, "--out", out}, &stdout, &stderr)
 	data, err := os.ReadFile(out)
 	if err != nil {
 		t.Fatal(err)
@@ -122,7 +122,7 @@ func TestOutputWrittenAfterAllChecks(t *testing.T) {
 func TestOutputWriteFailure(t *testing.T) {
 	repo := project(t, "commands:\n  checks:\n    - name: mark\n      run: touch marker\n")
 	var stdout, stderr bytes.Buffer
-	code := run([]string{"checks", repo, "--out", filepath.Join(repo, "absent", "report.md")}, &stdout, &stderr)
+	code := run([]string{repo, "--out", filepath.Join(repo, "absent", "report.md")}, &stdout, &stderr)
 	if code != 1 || strings.Count(stderr.String(), "\n") != 1 {
 		t.Fatalf("code=%d stderr=%q", code, stderr.String())
 	}

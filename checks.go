@@ -98,10 +98,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, strings.Join(strings.Fields(message), " "))
 		return code
 	}
-	if len(args) < 2 || args[0] != "checks" || (len(args) != 2 && (len(args) != 4 || args[2] != "--out")) {
-		return fail(2, "usage: kogen-doctor checks <repo-dir> [--out <file>]")
+	if (len(args) != 1 && (len(args) != 3 || args[1] != "--out")) || strings.HasPrefix(args[0], "-") {
+		return fail(2, "usage: kogen-doctor <repo-dir> [--out <file>]")
 	}
-	repo := args[1]
+	repo := args[0]
 	configPath := filepath.Join(repo, ".kogen", "project.yaml")
 	data, err := os.ReadFile(configPath)
 	if err != nil {
@@ -125,8 +125,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		results = append(results, runCheck(repo, c, checkLimit))
 	}
 	report := renderReport(repo, start, results)
-	if len(args) == 4 {
-		err = os.WriteFile(args[3], []byte(report), 0644)
+	if len(args) == 3 {
+		err = os.WriteFile(args[2], []byte(report), 0644)
 	} else {
 		_, err = io.WriteString(stdout, report)
 	}

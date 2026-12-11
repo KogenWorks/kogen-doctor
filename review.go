@@ -37,15 +37,12 @@ type principlesReview struct {
 	Features   int
 	Violations []string
 }
-
 type featureFile struct {
 	Path string
 	Text string
 }
 
-// findFeatures returns every Gherkin feature document in the repository,
-// ordered by path. Version-control metadata is not part of the repository.
-func findFeatures(repo string) ([]featureFile, error) {
+func findFeatures(repo string, scope reviewScope) ([]featureFile, error) {
 	var features []featureFile
 	err := filepath.WalkDir(repo, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -57,7 +54,7 @@ func findFeatures(repo string) ([]featureFile, error) {
 			}
 			return nil
 		}
-		if !d.Type().IsRegular() || filepath.Ext(path) != ".feature" {
+		if !d.Type().IsRegular() || filepath.Ext(path) != ".feature" || !scope.includes(repo, path) {
 			return nil
 		}
 		data, err := os.ReadFile(path)
@@ -75,9 +72,7 @@ func findFeatures(repo string) ([]featureFile, error) {
 	return features, err
 }
 
-// reviewPrinciples sends the repository's README, which carries its Room
-// principles, and all of its feature documents to the model in one request.
-func reviewPrinciples(repo string, client *http.Client, endpoint, key string) principlesReview {
+func reviewPrinciples(repo string, client *http.Client, endpoint, key string, scope reviewScope) principlesReview {
 	review := principlesReview{Model: reviewModel}
 	readme, err := os.ReadFile(filepath.Join(repo, "README.md"))
 	if err != nil {
@@ -88,7 +83,7 @@ func reviewPrinciples(repo string, client *http.Client, endpoint, key string) pr
 		review.Problem = err.Error()
 		return review
 	}
-	features, err := findFeatures(repo)
+	features, err := findFeatures(repo, scope)
 	if err != nil {
 		review.Problem = "reading features: " + err.Error()
 		return review
@@ -102,7 +97,6 @@ func reviewPrinciples(repo string, client *http.Client, endpoint, key string) pr
 		review.Problem = "OPENAI_API_KEY is not set"
 		return review
 	}
-
 	var input strings.Builder
 	fmt.Fprintf(&input, "README.md (repository instructions and Room principles):\n\n%s\n", readme)
 	for _, f := range features {
@@ -111,11 +105,7 @@ func reviewPrinciples(repo string, client *http.Client, endpoint, key string) pr
 	var body bytes.Buffer
 	encoder := json.NewEncoder(&body)
 	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(map[string]string{
-		"model":        reviewModel,
-		"instructions": reviewInstructions,
-		"input":        input.String(),
-	}); err != nil {
+	if err := encoder.Encode(map[string]string{"model": reviewModel, "instructions": reviewInstructions, "input": input.String()}); err != nil {
 		review.Problem = err.Error()
 		return review
 	}

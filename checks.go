@@ -104,10 +104,29 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, strings.Join(strings.Fields(message), " "))
 		return code
 	}
-	if (len(args) != 1 && (len(args) != 3 || args[1] != "--out")) || strings.HasPrefix(args[0], "-") {
-		return fail(2, "usage: kogen-doctor <repo-dir> [--out <file>]")
+	usage := "usage: kogen-doctor <repo-dir> [<path>...] [--out <file>]"
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		return fail(2, usage)
 	}
 	repo := args[0]
+	paths := args[1:]
+	out := ""
+	hasOut := false
+	if len(paths) >= 2 && paths[len(paths)-2] == "--out" {
+		hasOut = true
+		out = paths[len(paths)-1]
+		paths = paths[:len(paths)-2]
+	}
+	for _, path := range paths {
+		if strings.HasPrefix(path, "-") {
+			return fail(2, usage)
+		}
+	}
+	scope, err := makeScope(repo, paths)
+	if err != nil {
+		fmt.Fprintln(stderr, strings.ReplaceAll(err.Error(), "\n", "\\n"))
+		return 2
+	}
 	configPath := filepath.Join(repo, ".kogen", "project.yaml")
 	data, err := os.ReadFile(configPath)
 	if err != nil {
@@ -131,15 +150,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 		results = append(results, runCheck(repo, c, checkLimit))
 	}
 	client := &http.Client{Timeout: reviewLimit}
-	review := reviewPrinciples(repo, client, reviewEndpoint, os.Getenv("OPENAI_API_KEY"))
-	canon := reviewCanon(repo, client, reviewEndpoint, os.Getenv("OPENAI_API_KEY"))
+	review := reviewPrinciples(repo, client, reviewEndpoint, os.Getenv("OPENAI_API_KEY"), scope)
+	canon := reviewCanon(repo, client, reviewEndpoint, os.Getenv("OPENAI_API_KEY"), scope)
 	report := renderReport(repo, start, results, &review, canon)
 	hasModules, findings := inspectPaths(repo)
 	if hasModules {
 		report += "\n" + renderPaths(repo, findings)
 	}
-	if len(args) == 3 {
-		err = os.WriteFile(args[2], []byte(report), 0644)
+	if hasOut {
+		err = os.WriteFile(out, []byte(report), 0644)
 	} else {
 		_, err = io.WriteString(stdout, report)
 	}

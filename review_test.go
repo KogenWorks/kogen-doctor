@@ -24,24 +24,14 @@ func writeFiles(t *testing.T, repo string, files map[string]string) {
 		}
 	}
 }
-
 func responsesBody(status, text string) string {
-	data, _ := json.Marshal(map[string]any{
-		"status": status,
-		"output": []any{map[string]any{"type": "message", "role": "assistant", "content": []any{map[string]any{"type": "output_text", "text": text}}}},
-	})
+	data, _ := json.Marshal(map[string]any{"status": status, "output": []any{map[string]any{"type": "message", "role": "assistant", "content": []any{map[string]any{"type": "output_text", "text": text}}}}})
 	return string(data)
 }
-
 func TestReviewPrinciples(t *testing.T) {
 	repo := t.TempDir()
 	writeFiles(t, repo, map[string]string{
-		"README.md":                  "Room principles: no hard stops.\n",
-		"features/a.feature":         "Feature: A\n  Scenario: Stop at a deadline\n",
-		"nested/deep/b.feature":      "Feature: B\n  Scenario: Finish naturally\n",
-		".git/x.feature":             "Feature: Git internals\n",
-		"node_modules/pkg/y.feature": "Feature: Dependency\n",
-		"features/notes.txt":         "Scenario: Not a feature file\n",
+		"README.md": "Room principles: no hard stops.\n", "features/a.feature": "Feature: A\n  Scenario: Stop at a deadline\n", "nested/deep/b.feature": "Feature: B\n  Scenario: Finish naturally\n", ".git/x.feature": "Feature: Git internals\n", "node_modules/pkg/y.feature": "Feature: Dependency\n", "features/notes.txt": "Scenario: Not a feature file\n",
 	})
 	var requests []map[string]string
 	var auth []string
@@ -57,8 +47,7 @@ func TestReviewPrinciples(t *testing.T) {
 		io.WriteString(w, reply)
 	}))
 	defer server.Close()
-
-	review := reviewPrinciples(repo, server.Client(), server.URL, "secret")
+	review := reviewPrinciples(repo, server.Client(), server.URL, "secret", nil)
 	if len(requests) != 1 || auth[0] != "Bearer secret" || requests[0]["model"] != "gpt-6-luna" {
 		t.Fatalf("requests=%v auth=%v", requests, auth)
 	}
@@ -80,15 +69,13 @@ func TestReviewPrinciples(t *testing.T) {
 	if !strings.Contains(report, "- features/a.feature: Stop at a deadline — time limit\n") || strings.Contains(report, "Finish naturally") || !strings.HasSuffix(report, "passed 0 of 0\n") {
 		t.Fatal(report)
 	}
-
 	reply = responsesBody("completed", "NO VIOLATIONS\n")
-	review = reviewPrinciples(repo, server.Client(), server.URL, "secret")
+	review = reviewPrinciples(repo, server.Client(), server.URL, "secret", nil)
 	report = renderReport(repo, time.Now(), nil, &review)
 	if review.Problem != "" || len(review.Violations) != 0 || !strings.Contains(report, "reported no scenario") {
 		t.Fatalf("%+v\n%s", review, report)
 	}
 }
-
 func TestReviewPrinciplesFailures(t *testing.T) {
 	repo := t.TempDir()
 	writeFiles(t, repo, map[string]string{"README.md": "Room principles\n", "a.feature": "Feature: A\n"})
@@ -113,7 +100,7 @@ func TestReviewPrinciplesFailures(t *testing.T) {
 				io.WriteString(w, tc.body)
 			}))
 			defer server.Close()
-			review := reviewPrinciples(repo, server.Client(), server.URL, tc.key)
+			review := reviewPrinciples(repo, server.Client(), server.URL, tc.key, nil)
 			report := renderReport(repo, time.Now(), nil, &review)
 			if !strings.Contains(review.Problem, tc.want) || !strings.Contains(report, "Review failed") || strings.Contains(report, "reported no scenario") {
 				t.Fatalf("%+v\n%s", review, report)
@@ -124,16 +111,12 @@ func TestReviewPrinciplesFailures(t *testing.T) {
 		})
 	}
 }
-
 func TestReviewPrinciplesSkipped(t *testing.T) {
-	for name, files := range map[string]map[string]string{
-		"no features": {"README.md": "Room principles\n"},
-		"no readme":   {"a.feature": "Feature: A\n"},
-	} {
+	for name, files := range map[string]map[string]string{"no features": {"README.md": "Room principles\n"}, "no readme": {"a.feature": "Feature: A\n"}} {
 		t.Run(name, func(t *testing.T) {
 			repo := t.TempDir()
 			writeFiles(t, repo, files)
-			review := reviewPrinciples(repo, http.DefaultClient, "http://127.0.0.1:1/unused", "k")
+			review := reviewPrinciples(repo, http.DefaultClient, "http://127.0.0.1:1/unused", "k", nil)
 			if review.Skipped == "" || review.Problem != "" {
 				t.Fatalf("%+v", review)
 			}

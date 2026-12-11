@@ -24,7 +24,7 @@ type canonReview struct {
 
 var canonSummary = regexp.MustCompile(`^.*:\s*[0-9]+\s*$`)
 
-func reviewCanon(repo string, client *http.Client, endpoint, key string) canonReview {
+func reviewCanon(repo string, client *http.Client, endpoint, key string, scope reviewScope) canonReview {
 	var review canonReview
 	rules, err := exec.Command("kogen-canon", "rules", repo, "--phase", "doctor").CombinedOutput()
 	if err != nil {
@@ -63,7 +63,7 @@ func reviewCanon(repo string, client *http.Client, endpoint, key string) canonRe
 			}
 			return nil
 		}
-		if !entry.Type().IsRegular() || filepath.Ext(path) == ".md" || filepath.Ext(path) == ".feature" {
+		if !entry.Type().IsRegular() || filepath.Ext(path) == ".md" || filepath.Ext(path) == ".feature" || !scope.includes(repo, path) {
 			return nil
 		}
 		data, err := os.ReadFile(path)

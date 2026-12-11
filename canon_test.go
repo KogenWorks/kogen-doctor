@@ -33,7 +33,7 @@ func TestCanonReview(t *testing.T) {
 		io.WriteString(w, responsesBody("completed", reply))
 	}))
 	defer server.Close()
-	review := reviewCanon(repo, server.Client(), server.URL, "key")
+	review := reviewCanon(repo, server.Client(), server.URL, "key", nil)
 	if review.Problem != "" || review.CheckProblem != "" || len(review.Checks) != 1 || len(review.Violations) != 1 {
 		t.Fatalf("%+v", review)
 	}
@@ -43,16 +43,16 @@ func TestCanonReview(t *testing.T) {
 		t.Fatal(report.String())
 	}
 	reply = "NO VIOLATIONS"
-	review = reviewCanon(repo, server.Client(), server.URL, "key")
+	review = reviewCanon(repo, server.Client(), server.URL, "key", nil)
 	if len(review.Violations) != 0 || review.Problem != "" {
 		t.Fatalf("%+v", review)
 	}
-	review = reviewCanon(repo, server.Client(), server.URL, "")
+	review = reviewCanon(repo, server.Client(), server.URL, "", nil)
 	if !strings.Contains(review.Problem, "OPENAI_API_KEY") {
 		t.Fatalf("%+v", review)
 	}
 	t.Setenv("PATH", t.TempDir())
-	review = reviewCanon(repo, server.Client(), server.URL, "key")
+	review = reviewCanon(repo, server.Client(), server.URL, "key", nil)
 	if review.Problem == "" || review.CheckProblem == "" {
 		t.Fatalf("%+v", review)
 	}
@@ -62,9 +62,7 @@ func TestCanonReviewFailures(t *testing.T) {
 	repo := t.TempDir()
 	bin := t.TempDir()
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, responsesBody("incomplete", ""))
-	}))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, responsesBody("incomplete", "")) }))
 	defer server.Close()
 	for _, tc := range []struct{ name, script, problem, checkProblem string }{
 		{"empty rules", "if [ \"$1\" = check ]; then echo 'sample: 0'; fi", "no rules", ""},
@@ -75,7 +73,7 @@ func TestCanonReviewFailures(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(bin, "kogen-canon"), []byte("#!/bin/sh\n"+tc.script+"\n"), 0700); err != nil {
 				t.Fatal(err)
 			}
-			review := reviewCanon(repo, server.Client(), server.URL, "key")
+			review := reviewCanon(repo, server.Client(), server.URL, "key", nil)
 			var report strings.Builder
 			renderCanon(&report, review)
 			if !strings.Contains(review.Problem, tc.problem) || !strings.Contains(review.CheckProblem, tc.checkProblem) || !strings.Contains(report.String(), "Review failed") || strings.Contains(report.String(), "reported no canon violations") {

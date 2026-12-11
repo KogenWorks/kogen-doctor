@@ -2,11 +2,8 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
-	"io"
 	"io/fs"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,7 +21,7 @@ type canonReview struct {
 
 var canonSummary = regexp.MustCompile(`^.*:\s*[0-9]+\s*$`)
 
-func reviewCanon(repo string, client *http.Client, endpoint, key string, scope reviewScope) canonReview {
+func reviewCanon(repo string, scope reviewScope) canonReview {
 	var review canonReview
 	rules, err := exec.Command("kogen-canon", "rules", repo, "--phase", "doctor").CombinedOutput()
 	if err != nil {
@@ -84,51 +81,9 @@ func reviewCanon(repo string, client *http.Client, endpoint, key string, scope r
 		review.Problem = "reading repository source: " + err.Error()
 		return review
 	}
-	if key == "" {
-		review.Problem = "OPENAI_API_KEY is not set"
-		return review
-	}
-	var body bytes.Buffer
-	encoder := json.NewEncoder(&body)
-	encoder.SetEscapeHTML(false)
-	err = encoder.Encode(map[string]string{"model": reviewModel, "instructions": "Review the repository source against the canon rules. Report each violation with its rule ID and source file and line. Do not report compliant code. If there are no violations, reply exactly: NO VIOLATIONS", "input": input.String()})
+	_, review.Violations, err = modelReview(repo, "Review the repository source against the canon rules. Report each violation with its rule ID and source file and line. Do not report compliant code. Return an empty violations array if there are none.", input.String())
 	if err != nil {
 		review.Problem = err.Error()
-		return review
-	}
-	req, err := http.NewRequest(http.MethodPost, endpoint, &body)
-	if err != nil {
-		review.Problem = err.Error()
-		return review
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+key)
-	resp, err := client.Do(req)
-	if err != nil {
-		review.Problem = "model request failed: " + err.Error()
-		return review
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		review.Problem = "reading model response: " + err.Error()
-		return review
-	}
-	if resp.StatusCode != http.StatusOK {
-		review.Problem = fmt.Sprintf("model request returned HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(data)))
-		return review
-	}
-	text, problem := responseText(data)
-	if problem != "" {
-		review.Problem = problem
-		return review
-	}
-	if strings.TrimSpace(text) != noViolations {
-		for _, line := range strings.Split(text, "\n") {
-			if line = strings.TrimSpace(line); line != "" {
-				review.Violations = append(review.Violations, line)
-			}
-		}
 	}
 	return review
 }

@@ -24,9 +24,8 @@ func TestReportTail(t *testing.T) {
 				start = count - 39
 			}
 			for i := 1; i <= count; i++ {
-				present := strings.Contains(report, fmt.Sprintf("\nline-%d\n", i))
-				if present != (i >= start) {
-					t.Errorf("line %d present=%v, report:\n%s", i, present, report)
+				if strings.Contains(report, fmt.Sprintf("\nline-%d\n", i)) != (i >= start) {
+					t.Errorf("line %d report: %s", i, report)
 				}
 			}
 			if !strings.HasSuffix(report, "passed 0 of 1\n") {
@@ -37,34 +36,24 @@ func TestReportTail(t *testing.T) {
 }
 func TestRunCheck(t *testing.T) {
 	repo := t.TempDir()
-	t.Run("combined output and working directory", func(t *testing.T) {
-		if err := os.WriteFile(filepath.Join(repo, "input"), []byte("from repo\n"), 0600); err != nil {
-			t.Fatal(err)
-		}
-		r := runCheck(repo, check{Name: "bad", Run: "cat input; echo error >&2; exit 3"}, time.Second)
-		if r.ExitCode != 3 || r.Output != "from repo\nerror\n" {
-			t.Fatalf("%+v", r)
-		}
-	})
-	t.Run("success", func(t *testing.T) {
-		r := runCheck(repo, check{Run: "true"}, time.Second)
-		if r.ExitCode != 0 {
-			t.Fatalf("%+v", r)
-		}
-	})
-	t.Run("timeout kills shell children", func(t *testing.T) {
-		r := runCheck(repo, check{Run: "echo started; sleep 30; echo finished"}, 100*time.Millisecond)
-		if r.ExitCode == 0 || !strings.Contains(r.Output, "started\n") || !strings.Contains(r.Output, "timed out") || strings.Contains(r.Output, "finished") {
-			t.Fatalf("%+v", r)
-		}
-		if r.Duration > 5*time.Second {
-			t.Fatalf("timeout did not promptly terminate children: %s", r.Duration)
-		}
-		report := renderReport(repo, time.Now(), []checkResult{r}, nil)
-		if !strings.Contains(report, "timed out") || !strings.HasSuffix(report, "passed 0 of 1\n") {
-			t.Fatal(report)
-		}
-	})
+	if err := os.WriteFile(filepath.Join(repo, "input"), []byte("from repo\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r := runCheck(repo, check{Name: "bad", Run: "cat input; echo error >&2; exit 3"}, time.Second)
+	if r.ExitCode != 3 || r.Output != "from repo\nerror\n" {
+		t.Fatalf("%+v", r)
+	}
+	if r = runCheck(repo, check{Run: "true"}, time.Second); r.ExitCode != 0 {
+		t.Fatalf("%+v", r)
+	}
+	r = runCheck(repo, check{Run: "echo started; sleep 30; echo finished"}, 100*time.Millisecond)
+	if r.ExitCode == 0 || !strings.Contains(r.Output, "started\n") || !strings.Contains(r.Output, "timed out") || strings.Contains(r.Output, "finished") || r.Duration > 5*time.Second {
+		t.Fatalf("%+v", r)
+	}
+	report := renderReport(repo, time.Now(), []checkResult{r}, nil)
+	if !strings.Contains(report, "timed out") || !strings.HasSuffix(report, "passed 0 of 1\n") {
+		t.Fatal(report)
+	}
 }
 func project(t *testing.T, data string) string {
 	t.Helper()
@@ -124,7 +113,6 @@ func TestInvalidPathSpelling(t *testing.T) {
 		}
 	}
 }
-
 func TestScopedRunKeepsWholeRepositoryChecks(t *testing.T) {
 	repo := project(t, "commands:\n  checks:\n    - name: mark\n      run: touch marker\n")
 	writeFiles(t, repo, map[string]string{"README.md": "principles", "selected/a.go": "package a", "outside.feature": "Feature: outside", "go.mod": "module github.com/old/kogen-loop\n"})
@@ -136,7 +124,6 @@ func TestScopedRunKeepsWholeRepositoryChecks(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "log")
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("CANON_LOG", log)
-	t.Setenv("OPENAI_API_KEY", "")
 	var stdout, stderr bytes.Buffer
 	code := run([]string{repo, "selected"}, &stdout, &stderr)
 	calls, err := os.ReadFile(log)
@@ -150,11 +137,9 @@ func TestScopedRunKeepsWholeRepositoryChecks(t *testing.T) {
 		t.Fatalf("code=%d stdout=%s stderr=%s", code, stdout.String(), stderr.String())
 	}
 }
-
 func TestOutputWrittenAfterAllChecks(t *testing.T) {
-	// Both commands must see the old report, and the second must run despite
-	// the first failing. This also establishes configured execution order.
 	repo := project(t, "commands:\n  checks:\n    - name: first\n      run: 'test \"$(cat report.md)\" = old && echo first > marker; exit 3'\n    - name: second\n      run: 'test \"$(cat report.md)\" = old && test \"$(cat marker)\" = first'\n")
+	writeFiles(t, repo, map[string]string{".kogen/models.yaml": "models:\n  review: {executor: claude-code, model: claude-haiku-5-5, effort: low}\n"})
 	out := filepath.Join(repo, "report.md")
 	if err := os.WriteFile(out, []byte("old"), 0600); err != nil {
 		t.Fatal(err)
@@ -177,28 +162,17 @@ func TestOutputWriteFailure(t *testing.T) {
 		t.Fatalf("code=%d stderr=%q", code, stderr.String())
 	}
 	if _, err := os.Stat(filepath.Join(repo, "marker")); err != nil {
-		t.Fatal("check did not run before write failure:", err)
+		t.Fatal(err)
 	}
 }
 func TestChecksForRepo(t *testing.T) {
 	base := []check{{Name: "ok", Run: "true"}}
 	credo := check{Name: "credo", Run: "mix credo --strict --format oneline"}
 	for _, tc := range []struct {
-		name       string
-		mix        string
-		unreadable bool
-		declared   []check
-		want       []check
-	}{
-		{name: "missing", declared: base, want: base},
-		{name: "other dependency", mix: "[{:credo, \"~> 1.7\"}]", declared: base, want: base},
-		{name: "name without colon", mix: "# kogen_credo is not used", declared: base, want: base},
-		{name: "dependency", mix: "[{:kogen_credo, \"~> 0.1\"}]", declared: base, want: append(append([]check{}, base...), credo)},
-		{name: "literal substring in comment", mix: "# :kogen_credo", declared: base, want: append(append([]check{}, base...), credo)},
-		{name: "unreadable", unreadable: true, declared: base, want: base},
-		{name: "declared credo", mix: ":kogen_credo", declared: []check{base[0], {Name: "credo", Run: "echo declared"}}, want: []check{base[0], {Name: "credo", Run: "echo declared"}}},
-		{name: "exact name match", mix: ":kogen_credo", declared: []check{{Name: "Credo", Run: "true"}}, want: []check{{Name: "Credo", Run: "true"}, credo}},
-	} {
+		name, mix      string
+		unreadable     bool
+		declared, want []check
+	}{{name: "missing", declared: base, want: base}, {name: "other dependency", mix: `[{:credo, "~> 1.7"}]`, declared: base, want: base}, {name: "name without colon", mix: "# kogen_credo is not used", declared: base, want: base}, {name: "dependency", mix: `[{:kogen_credo, "~> 0.1"}]`, declared: base, want: append(append([]check{}, base...), credo)}, {name: "literal substring in comment", mix: "# :kogen_credo", declared: base, want: append(append([]check{}, base...), credo)}, {name: "unreadable", unreadable: true, declared: base, want: base}, {name: "declared credo", mix: ":kogen_credo", declared: []check{base[0], {Name: "credo", Run: "echo declared"}}, want: []check{base[0], {Name: "credo", Run: "echo declared"}}}, {name: "exact name match", mix: ":kogen_credo", declared: []check{{Name: "Credo", Run: "true"}}, want: []check{{Name: "Credo", Run: "true"}, credo}}} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := t.TempDir()
 			path := filepath.Join(repo, "mix.exs")

@@ -3,16 +3,14 @@ package main
 import (
 	"context"
 	"fmt"
+	"gopkg.in/yaml.v3"
 	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
-
-	"gopkg.in/yaml.v3"
 )
 
 const checkLimit = 15 * time.Minute
@@ -40,14 +38,11 @@ func checksForRepo(repo string, declared []check) []check {
 	}
 	return append(declared, check{Name: "credo", Run: "mix credo --strict --format oneline"})
 }
-
 func runCheck(repo string, c check, limit time.Duration) checkResult {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "sh", "-c", c.Run)
 	cmd.Dir = repo
-	// Kill the entire shell job so children cannot outlive the deadline or
-	// keep the combined-output pipe open after the shell has been killed.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	start := time.Now()
@@ -67,7 +62,6 @@ func runCheck(repo string, c check, limit time.Duration) checkResult {
 	}
 	return result
 }
-
 func renderReport(repo string, start time.Time, results []checkResult, review *principlesReview, canon ...canonReview) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Checks for %s — %s\n\n", repo, start.UTC().Format(time.RFC3339))
@@ -81,7 +75,6 @@ func renderReport(repo string, start time.Time, results []checkResult, review *p
 			if len(lines) > 40 {
 				lines = lines[len(lines)-40:]
 			}
-			// Use a fence longer than any run in the output so output remains literal.
 			fence := "```"
 			for strings.Contains(r.Output, fence) {
 				fence += "`"
@@ -98,7 +91,6 @@ func renderReport(repo string, start time.Time, results []checkResult, review *p
 	fmt.Fprintf(&b, "passed %d of %d\n", passed, len(results))
 	return b.String()
 }
-
 func run(args []string, stdout, stderr io.Writer) int {
 	fail := func(code int, message string) int {
 		fmt.Fprintln(stderr, strings.Join(strings.Fields(message), " "))
@@ -124,7 +116,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	scope, err := makeScope(repo, paths)
 	if err != nil {
-		fmt.Fprintln(stderr, strings.ReplaceAll(err.Error(), "\n", "\\n"))
+		fmt.Fprintln(stderr, strings.ReplaceAll(err.Error(), "\n", `\n`))
 		return 2
 	}
 	configPath := filepath.Join(repo, ".kogen", "project.yaml")
@@ -149,9 +141,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	for _, c := range checks {
 		results = append(results, runCheck(repo, c, checkLimit))
 	}
-	client := &http.Client{Timeout: reviewLimit}
-	review := reviewPrinciples(repo, client, reviewEndpoint, os.Getenv("OPENAI_API_KEY"), scope)
-	canon := reviewCanon(repo, client, reviewEndpoint, os.Getenv("OPENAI_API_KEY"), scope)
+	review := reviewPrinciples(repo, scope)
+	canon := reviewCanon(repo, scope)
+	if review.Skipped != "" && canon.Problem != "" {
+		if _, roleErr := reviewRole(repo); roleErr != nil && roleErr.Error() == "missing review role" {
+			canon.Problem += "; " + roleErr.Error()
+		}
+	}
 	report := renderReport(repo, start, results, &review, canon)
 	hasModules, findings := inspectPaths(repo)
 	if hasModules {
@@ -165,7 +161,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(1, err.Error())
 	}
-	if len(findings) > 0 {
+	if len(findings) > 0 || strings.Contains(review.Problem, "missing review role") || strings.Contains(canon.Problem, "missing review role") || strings.Contains(review.Problem, "review role requires") || strings.Contains(canon.Problem, "review role requires") {
 		return 1
 	}
 	return 0

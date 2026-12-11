@@ -1,0 +1,1 @@
+{"deferred":"The correct implementation rewrites review.go, canon.go, checks.go, main.go, README.md and the Go unit tests, and adds go.mod and go.sum entries for kogen-executor and kogen-coordinator resolved from the module proxy; it is too large to write honestly as a control overlay within the shaping budget, so the Build writes it."}

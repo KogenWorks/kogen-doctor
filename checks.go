@@ -68,7 +68,7 @@ func runCheck(repo string, c check, limit time.Duration) checkResult {
 	return result
 }
 
-func renderReport(repo string, start time.Time, results []checkResult, review *principlesReview) string {
+func renderReport(repo string, start time.Time, results []checkResult, review *principlesReview, canon ...canonReview) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Checks for %s — %s\n\n", repo, start.UTC().Format(time.RFC3339))
 	passed := 0
@@ -91,6 +91,9 @@ func renderReport(repo string, start time.Time, results []checkResult, review *p
 	}
 	if review != nil {
 		renderReview(&b, *review)
+	}
+	for _, c := range canon {
+		renderCanon(&b, c)
 	}
 	fmt.Fprintf(&b, "passed %d of %d\n", passed, len(results))
 	return b.String()
@@ -127,8 +130,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	for _, c := range checks {
 		results = append(results, runCheck(repo, c, checkLimit))
 	}
-	review := reviewPrinciples(repo, &http.Client{Timeout: reviewLimit}, reviewEndpoint, os.Getenv("OPENAI_API_KEY"))
-	report := renderReport(repo, start, results, &review)
+	client := &http.Client{Timeout: reviewLimit}
+	review := reviewPrinciples(repo, client, reviewEndpoint, os.Getenv("OPENAI_API_KEY"))
+	canon := reviewCanon(repo, client, reviewEndpoint, os.Getenv("OPENAI_API_KEY"))
+	report := renderReport(repo, start, results, &review, canon)
 	hasModules, findings := inspectPaths(repo)
 	if hasModules {
 		report += "\n" + renderPaths(repo, findings)

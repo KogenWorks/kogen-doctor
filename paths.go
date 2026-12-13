@@ -12,6 +12,7 @@ import (
 
 var componentPaths = map[string]string{
 	"kogen-build":        "github.com/KogenAI/kogen-build",
+	"kogen-canon":        "github.com/KogenWorks/kogen-canon",
 	"kogen-coordinator":  "github.com/KogenAI/kogen-coordinator",
 	"kogen-doctor":       "github.com/KogenWorks/kogen-doctor",
 	"kogen-executor":     "github.com/KogenAI/kogen-executor",
@@ -24,7 +25,20 @@ var componentPaths = map[string]string{
 
 type pathFinding struct{ file, path string }
 
+func canonPath(path string) (bool, bool) {
+	parts := strings.Split(path, "/")
+	for i, part := range parts {
+		if part == "kogen-canon" {
+			return true, strings.Join(parts[:i+1], "/") != componentPaths[part]
+		}
+	}
+	return false, false
+}
+
 func oldImport(path string) bool {
+	if found, old := canonPath(path); found {
+		return old
+	}
 	parts := strings.Split(path, "/")
 	for i, part := range parts {
 		if current, ok := componentPaths[part]; ok {
@@ -82,6 +96,15 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 			name := filepath.Base(filepath.Dir(file))
 			if file == filepath.Join(repo, "go.mod") {
 				name = filepath.Base(filepath.Clean(repo))
+			}
+			if found, old := canonPath(path); found {
+				if old {
+					add(file, path)
+					break
+				}
+				if _, ok := componentPaths[name]; !ok || name == "kogen-canon" {
+					break
+				}
 			}
 			if _, ok := componentPaths[name]; !ok {
 				name = filepath.Base(path)

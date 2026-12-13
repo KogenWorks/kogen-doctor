@@ -15,16 +15,19 @@ func TestScope(t *testing.T) {
 	}
 	for name, want := range map[string]bool{"pkg/a.go": true, "pkg/deep/b.go": true, "pkg-extra/c.go": false, "other.go": true} {
 		if got := scope.includes(repo, filepath.Join(repo, name)); got != want {
-			t.Errorf("%s: got %v", name, got)
+			t.Errorf("%s: got %v, want %v", name, got, want)
 		}
 	}
 	outside := filepath.Join(t.TempDir(), "outside")
 	if err := os.WriteFile(outside, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{outside, "missing"} {
+	if err := os.Symlink(filepath.Dir(outside), filepath.Join(repo, "escape")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{outside, "missing", "escape/outside"} {
 		if _, err := makeScope(repo, []string{name}); err == nil {
-			t.Errorf("accepted %s", name)
+			t.Errorf("got accepted %s, want rejection", name)
 		}
 	}
 }

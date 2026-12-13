@@ -50,33 +50,7 @@ func reviewCanon(repo string, scope reviewScope) canonReview {
 	}
 	var input strings.Builder
 	fmt.Fprintf(&input, "Canon rules:\n%s\nRepository source files:\n", rules)
-	err = filepath.WalkDir(repo, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if entry.IsDir() {
-			if path != repo && entry.Name() == ".git" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !entry.Type().IsRegular() || filepath.Ext(path) == ".md" || filepath.Ext(path) == ".feature" || !scope.includes(repo, path) {
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
-			return nil
-		}
-		rel, err := filepath.Rel(repo, path)
-		if err != nil {
-			return err
-		}
-		fmt.Fprintf(&input, "\nFile %s:\n%s\n", filepath.ToSlash(rel), data)
-		return nil
-	})
+	err = writeCanonSources(&input, repo, scope)
 	if err != nil {
 		review.Problem = "reading repository source: " + err.Error()
 		return review
@@ -86,6 +60,40 @@ func reviewCanon(repo string, scope reviewScope) canonReview {
 		review.Problem = err.Error()
 	}
 	return review
+}
+
+func writeCanonSources(input *strings.Builder, repo string, scope reviewScope) error {
+	root, err := filepath.EvalSymlinks(repo)
+	if err != nil {
+		return err
+	}
+	return filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			if path != root && (entry.Name() == ".git" || path == filepath.Join(root, ".kogen", "local")) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !entry.Type().IsRegular() || filepath.Ext(path) == ".md" || filepath.Ext(path) == ".feature" || !scope.includes(root, path) {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(input, "\nFile %s:\n%s\n", filepath.ToSlash(rel), data)
+		return nil
+	})
 }
 
 func renderCanon(b *strings.Builder, review canonReview) {

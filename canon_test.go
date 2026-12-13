@@ -29,3 +29,31 @@ func TestCanonReviewFailures(t *testing.T) {
 		})
 	}
 }
+
+func TestCanonSourcesSymlinkRoot(t *testing.T) {
+	repo := t.TempDir()
+	writeFiles(t, repo, map[string]string{"pkg/a.go": "A", ".kogen/local/private.go": "secret", ".kogen/public.yaml": "B"})
+	link := filepath.Join(t.TempDir(), "repo")
+	if err := os.Symlink(repo, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, root string
+		scope      reviewScope
+		want       string
+	}{
+		{"physical", repo, nil, "\nFile .kogen/public.yaml:\nB\n\nFile pkg/a.go:\nA\n"},
+		{"symlink", link, nil, "\nFile .kogen/public.yaml:\nB\n\nFile pkg/a.go:\nA\n"},
+		{"scoped", link, reviewScope{".kogen"}, "\nFile .kogen/public.yaml:\nB\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got strings.Builder
+			if err := writeCanonSources(&got, tc.root, tc.scope); err != nil {
+				t.Fatal(err)
+			}
+			if got.String() != tc.want {
+				t.Errorf("got %q, want %q", got.String(), tc.want)
+			}
+		})
+	}
+}

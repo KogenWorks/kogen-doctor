@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -40,6 +41,57 @@ func TestReviewPrinciplesSkipped(t *testing.T) {
 			review := reviewPrinciples(repo, nil)
 			if review.Skipped == "" || review.Problem != "" {
 				t.Fatalf("%+v", review)
+			}
+		})
+	}
+}
+
+func TestFindFeaturesSymlinkRoot(t *testing.T) {
+	repo := t.TempDir()
+	writeFiles(t, repo, map[string]string{"pkg/a.feature": "A", ".kogen/local/private.feature": "secret", ".kogen/public.feature": "B"})
+	link := filepath.Join(t.TempDir(), "repo")
+	if err := os.Symlink(repo, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, root string
+		scope      reviewScope
+		want       []featureFile
+	}{
+		{"physical", repo, nil, []featureFile{{".kogen/public.feature", "B"}, {"pkg/a.feature", "A"}}},
+		{"symlink", link, nil, []featureFile{{".kogen/public.feature", "B"}, {"pkg/a.feature", "A"}}},
+		{"scoped", link, reviewScope{".kogen"}, []featureFile{{".kogen/public.feature", "B"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := findFeatures(tc.root, tc.scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestReviewPrinciplesDoesNotFollowReadmeSymlink(t *testing.T) {
+	for _, rootKind := range []string{"physical", "symlink"} {
+		t.Run(rootKind, func(t *testing.T) {
+			repo := t.TempDir()
+			writeFiles(t, repo, map[string]string{".kogen/local/private.md": "secret", "a.feature": "Feature: A"})
+			if err := os.Symlink(filepath.Join(repo, ".kogen/local/private.md"), filepath.Join(repo, "README.md")); err != nil {
+				t.Fatal(err)
+			}
+			root := repo
+			if rootKind == "symlink" {
+				root = filepath.Join(t.TempDir(), "repo")
+				if err := os.Symlink(repo, root); err != nil {
+					t.Fatal(err)
+				}
+			}
+			review := reviewPrinciples(root, nil)
+			if review.Skipped != "no README.md with Room principles" || review.Problem != "" {
+				t.Fatalf("unexpected review: %+v", review)
 			}
 		})
 	}

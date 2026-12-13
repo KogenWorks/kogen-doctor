@@ -13,8 +13,6 @@ import (
 	"time"
 )
 
-const checkLimit = 15 * time.Minute
-
 type check struct {
 	Name string `yaml:"name"`
 	Run  string `yaml:"run"`
@@ -38,9 +36,7 @@ func checksForRepo(repo string, declared []check) []check {
 	}
 	return append(declared, check{Name: "credo", Run: "mix credo --strict --format oneline"})
 }
-func runCheck(repo string, c check, limit time.Duration) checkResult {
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
-	defer cancel()
+func runCheck(ctx context.Context, repo string, c check) checkResult {
 	cmd := exec.CommandContext(ctx, "sh", "-c", c.Run)
 	cmd.Dir = repo
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -55,10 +51,6 @@ func runCheck(repo string, c check, limit time.Duration) checkResult {
 		} else {
 			result.Output += "\n" + err.Error() + "\n"
 		}
-	}
-	if ctx.Err() == context.DeadlineExceeded {
-		result.ExitCode = -1
-		result.Output = strings.TrimSuffix(result.Output, "\n") + "\ntimed out after " + limit.String() + "\n"
 	}
 	return result
 }
@@ -139,7 +131,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	checks := checksForRepo(repo, config.Commands.Checks)
 	results := make([]checkResult, 0, len(checks))
 	for _, c := range checks {
-		results = append(results, runCheck(repo, c, checkLimit))
+		results = append(results, runCheck(context.Background(), repo, c))
 	}
 	review := reviewPrinciples(repo, scope)
 	canon := reviewCanon(repo, scope)

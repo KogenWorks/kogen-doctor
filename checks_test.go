@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -39,20 +40,38 @@ func TestRunCheck(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, "input"), []byte("from repo\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	r := runCheck(repo, check{Name: "bad", Run: "cat input; echo error >&2; exit 3"}, time.Second)
+	r := runCheck(context.Background(), repo, check{Name: "bad", Run: "cat input; echo error >&2; exit 3"})
 	if r.ExitCode != 3 || r.Output != "from repo\nerror\n" {
 		t.Fatalf("%+v", r)
 	}
-	if r = runCheck(repo, check{Run: "true"}, time.Second); r.ExitCode != 0 {
+	if r = runCheck(context.Background(), repo, check{Run: "true"}); r.ExitCode != 0 {
 		t.Fatalf("%+v", r)
 	}
-	r = runCheck(repo, check{Run: "echo started; sleep 30; echo finished"}, 100*time.Millisecond)
-	if r.ExitCode == 0 || !strings.Contains(r.Output, "started\n") || !strings.Contains(r.Output, "timed out") || strings.Contains(r.Output, "finished") || r.Duration > 5*time.Second {
-		t.Fatalf("%+v", r)
+	ok := runCheck(context.Background(), repo, check{Name: "slow-ok", Run: "sleep 1; echo final-ok"})
+	if ok.ExitCode != 0 || ok.Output != "final-ok\n" || ok.Duration < time.Second {
+		t.Fatalf("slow success: %+v", ok)
 	}
-	report := renderReport(repo, time.Now(), []checkResult{r}, nil)
-	if !strings.Contains(report, "timed out") || !strings.HasSuffix(report, "passed 0 of 1\n") {
+	r = runCheck(context.Background(), repo, check{Name: "slow-bad", Run: "sleep 1; echo final-bad; exit 7"})
+	if r.ExitCode != 7 || r.Output != "final-bad\n" || r.Duration < time.Second {
+		t.Fatalf("slow failure: %+v", r)
+	}
+	report := renderReport(repo, time.Now(), []checkResult{ok, r}, nil)
+	if !strings.Contains(report, "final-bad\n") || !strings.Contains(report, "Exit code: 7") || !strings.HasSuffix(report, "passed 1 of 2\n") {
 		t.Fatal(report)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan checkResult, 1)
+	go func() { done <- runCheck(ctx, repo, check{Run: "echo started; sleep 30; echo finished"}) }()
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+	select {
+	case r = <-done:
+		if r.ExitCode == 0 || !strings.Contains(r.Output, "started\n") || strings.Contains(r.Output, "finished") || r.Duration > 5*time.Second {
+			t.Fatalf("interrupted: %+v", r)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("interrupted check did not return")
 	}
 }
 func project(t *testing.T, data string) string {

@@ -18,7 +18,7 @@ type canonReview struct {
 	Violations   []string
 }
 
-var canonSummary = regexp.MustCompile(`^.*:\s*[0-9]+\s*$`)
+var canonSummary = regexp.MustCompile(`^[^\s\p{Z}\x{0085}\x0b]+:[\s\p{Z}\x{0085}\x0b]*[0-9]+$`)
 
 func reviewCanon(repo string, scope reviewScope) canonReview {
 	var review canonReview

@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -27,6 +28,32 @@ func TestCanonReviewFailures(t *testing.T) {
 				t.Fatalf("%+v\n%s", review, report.String())
 			}
 		})
+	}
+}
+
+func TestCanonReviewCheckFindings(t *testing.T) {
+	repo := t.TempDir()
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	script := `#!/bin/sh
+if [ "$1" = rules ]; then echo rule; exit 0; fi
+printf '%s\n' 'go-test-fixed-sleep c_test.go:4 fixed sleep outside a condition-checking loop' 'duplicate-code-block a.go:3 same block as b.go:3' 'go-test-fixed-sleep: 1' 'duplicate-code-block: 1' 'rule finding: 3' 'rule: 0 extra' 'rule: 0'
+printf 'rule\013finding: 4\n'
+exit 1
+`
+	if err := os.WriteFile(filepath.Join(bin, "kogen-canon"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	got := reviewCanon(repo, nil).Checks
+	want := []string{
+		"go-test-fixed-sleep c_test.go:4 fixed sleep outside a condition-checking loop",
+		"duplicate-code-block a.go:3 same block as b.go:3",
+		"rule finding: 3",
+		"rule: 0 extra",
+		"rule\vfinding: 4",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("findings %q; expected %q", got, want)
 	}
 }
 

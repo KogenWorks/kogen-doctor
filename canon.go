@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -54,7 +55,7 @@ func reviewCanon(repo string, scope reviewScope) canonReview {
 		review.Problem = "reading repository source: " + err.Error()
 		return review
 	}
-	_, review.Violations, err = modelReview(repo, "Review the repository source against the canon rules. Report each violation with its rule ID and source file and line. Do not report compliant code. Return an empty violations array if there are none.", input.String())
+	_, review.Violations, err = modelReview(context.Background(), repo, "Review the repository source against the canon rules. Report each violation with its rule ID and source file and line. Do not report compliant code. Return an empty violations array if there are none.", input.String())
 	if err != nil {
 		review.Problem = err.Error()
 	}

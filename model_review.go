@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"time"
 
 	coordinator "github.com/KogenAI/kogen-coordinator/project"
 	"github.com/KogenAI/kogen-executor/executor"
@@ -72,7 +71,7 @@ func reviewRole(repo string) (coordinator.Role, error) {
 	return role, nil
 }
 
-func modelReview(repo, instructions, input string) (string, []string, error) {
+func modelReview(ctx context.Context, repo, instructions, input string) (string, []string, error) {
 	role, err := reviewRole(repo)
 	if err != nil {
 		return role.Model, nil, err
@@ -96,8 +95,6 @@ func modelReview(repo, instructions, input string) (string, []string, error) {
 	}
 	token, _ := provider.ClaudeCodeToken(home)
 	adapter := claudecode.New(claudecode.Options{Home: home, HookCommand: []string{binary, claudecode.HookSubcommand}, Token: token})
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
 	session, err := adapter.Start(ctx, executor.Task{Role: executor.RoleReview, Root: root, Home: home, Dir: dir, Model: role.Model, Effort: role.Effort, Brief: executor.Brief{Stable: instructions, Dynamic: input}, Schema: json.RawMessage(`{"type":"object","properties":{"violations":{"type":"array","items":{"type":"string"}}},"required":["violations"],"additionalProperties":false}`)}, nil)
 	if err != nil {
 		return role.Model, nil, err

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -87,7 +88,7 @@ func reviewPrinciples(repo string, scope reviewScope) principlesReview {
 	for _, f := range features {
 		fmt.Fprintf(&input, "\nFeature file %s:\n\n%s\n", f.Path, f.Text)
 	}
-	review.Model, review.Violations, err = modelReview(repo, reviewInstructions, input.String())
+	review.Model, review.Violations, err = modelReview(context.Background(), repo, reviewInstructions, input.String())
 	if err != nil {
 		review.Problem = err.Error()
 	}

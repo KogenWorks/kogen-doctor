@@ -104,10 +104,11 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 					break
 				}
 			}
-			if _, ok := componentPaths[name]; !ok {
-				name = filepath.Base(path)
-			}
-			if current, ok := componentPaths[name]; ok && path != current {
+			if current, ok := componentPaths[name]; ok {
+				if path != current && !strings.HasPrefix(path, current+"/") {
+					add(file, path)
+				}
+			} else if oldImport(path) {
 				add(file, path)
 			}
 			break

@@ -48,6 +48,39 @@ func TestInspectPaths(t *testing.T) {
 	if !has || !reflect.DeepEqual(got, want) {
 		t.Fatalf("has=%v findings=%v, want true %v", has, got, want)
 	}
+
+	for _, tc := range []struct {
+		name, checkout, module string
+		flagged                bool
+	}{
+		{"current root", "kogen-loop", "github.com/KogenAI/kogen-loop", false},
+		{"version suffix", "kogen-loop", "github.com/KogenAI/kogen-loop/v2", false},
+		{"package suffix", "kogen-loop", "github.com/KogenAI/kogen-loop/pkg", false},
+		{"loose prefix", "kogen-loop", "github.com/KogenAI/kogen-loopish/pkg", true},
+		{"other component", "kogen-loop", "github.com/KogenAI/kogen-build/pkg", true},
+		{"renamed stale version", "checkout", "github.com/old/kogen-loop/v2", true},
+		{"renamed stale package", "checkout", "github.com/old/kogen-loop/subpkg", true},
+		{"renamed current", "checkout", "github.com/KogenAI/kogen-loop/v2", false},
+		{"renamed lookalike", "checkout", "github.com/old/kogen-loopish/pkg", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := filepath.Join(t.TempDir(), tc.checkout)
+			if err := os.MkdirAll(repo, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(repo, "go.mod"), []byte("module "+tc.module+"\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			var want []pathFinding
+			if tc.flagged {
+				want = []pathFinding{{"go.mod", tc.module}}
+			}
+			has, got := inspectPaths(repo)
+			if !has || !reflect.DeepEqual(got, want) {
+				t.Fatalf("inspectPaths = %v, %v, want true, %v", has, got, want)
+			}
+		})
+	}
 }
 
 func TestInspectPathsSymlinkRoot(t *testing.T) {

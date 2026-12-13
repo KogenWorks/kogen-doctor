@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -52,10 +53,14 @@ func TestInspectPaths(t *testing.T) {
 func TestInspectPathsSymlinkRoot(t *testing.T) {
 	parent := t.TempDir()
 	repo := filepath.Join(parent, "kogen-doctor")
-	for _, dir := range []string{repo, filepath.Join(repo, "cli"), filepath.Join(repo, "linked"), filepath.Join(repo, ".git")} {
+	for _, dir := range []string{repo, filepath.Join(repo, "cli"), filepath.Join(repo, "linked")} {
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			t.Fatal(err)
 		}
+	}
+	cmd := exec.Command("git", "init", "-q", repo)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, output)
 	}
 	files := map[string]string{
 		"kogen-doctor/go.mod":        "module example.com/thing\n",
@@ -86,6 +91,42 @@ func TestInspectPathsSymlinkRoot(t *testing.T) {
 		if !has || !reflect.DeepEqual(got, want) {
 			t.Errorf("inspectPaths(%q) = %v, %v, want true, %v", root, has, got, want)
 		}
+	}
+}
+
+func TestInspectPathsIgnoredCopies(t *testing.T) {
+	repo := t.TempDir()
+	cmd := exec.Command("git", "init", "-q", repo)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, output)
+	}
+	files := map[string]string{
+		".gitignore":          "scratch/\n*.generated.go\n",
+		"go.mod":              "module example.com/project\n",
+		"scratch/go.mod":      "module github.com/old/kogen-loop\n",
+		"scratch/old.go":      "package old\nimport _ \"github.com/old/kogen-build/pkg\"\n",
+		"old.generated.go":    "package old\nimport _ \"github.com/old/kogen-canon/pkg\"\n",
+		"kept.generated.go":   "package old\nimport _ \"github.com/old/kogen-loop/pkg\"\n",
+		".kogen/local/go.mod": "module github.com/old/kogen-doctor\n",
+		".kogen/local/old.go": "package old\nimport _ \"github.com/old/kogen-canon/pkg\"\n",
+	}
+	for name, content := range files {
+		path := filepath.Join(repo, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd = exec.Command("git", "-C", repo, "add", "-f", "kept.generated.go")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git add: %v: %s", err, output)
+	}
+	has, got := inspectPaths(repo)
+	want := []pathFinding{{"kept.generated.go", "github.com/old/kogen-loop/pkg"}}
+	if !has || !reflect.DeepEqual(got, want) {
+		t.Fatalf("inspectPaths = %v, %v, want true, %v", has, got, want)
 	}
 }
 

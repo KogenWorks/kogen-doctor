@@ -56,26 +56,17 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 	}
 	var modules []string
 	var sources []string
-	_ = filepath.WalkDir(repo, func(path string, entry os.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if entry.IsDir() {
-			if entry.Name() == ".git" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !entry.Type().IsRegular() {
-			return nil
-		}
-		if entry.Name() == "go.mod" {
+	err = walkReviewFiles(repo, func(root, path string) error {
+		if filepath.Base(path) == "go.mod" {
 			modules = append(modules, path)
-		} else if strings.HasSuffix(entry.Name(), ".go") {
+		} else if strings.HasSuffix(filepath.Base(path), ".go") {
 			sources = append(sources, path)
 		}
 		return nil
 	})
+	if err != nil {
+		return false, nil
+	}
 	if len(modules) == 0 {
 		return false, nil
 	}

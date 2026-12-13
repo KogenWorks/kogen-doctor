@@ -1,0 +1,43 @@
+# Exclude private files from model reviews
+
+Slug: doctor-exclude-private-review-inputs
+Model: not applicable — doctor is a one-shot read and report; choosing review input is a pure filter over files with no state transitions
+Acceptance:
+- .kogen/intents/doctor-exclude-private-review-inputs/acceptance.feature
+- features/steps/doctor-exclude-private-review-inputs__cli.js
+
+When `kogen-doctor <repo-dir> [<path>...] [--out <file>]` runs its two model reviews (the Room principles review of feature files and the canon code review of source files), no ignored local file and nothing under the repository's `.kogen/local` folder reaches a model request. This holds for a whole-repository run, for a run scoped with paths, and for a nested ignored file. Today a Git-ignored file such as `.env` is sent as source, and so is an ignored feature file.
+
+Legitimate project sources and feature text stay in scope: tracked files and untracked files that Git does not ignore, and every source and feature file of a checkout that has no Git metadata. Configured checks, canon commands, report sections, exit codes, the Go module path report and the path validation of named paths behave as before. The change adds no comments, fallbacks, options or settings.
+
+The acceptance driver this Intent adds sets no hard scenario, command or subprocess timeout.
+
+## Decisions
+- Both model reviews select their input through one shared walk of the physical repository root, and that walk never yields an ignored local file. "Ignored" means ignored by Git in a checkout that has Git metadata (a `.git` entry at the repository root): the root `.gitignore`, nested `.gitignore` files, `.git/info/exclude` and Git's standard excludes, at any depth. (decision: D1, round 1) (constraint: no private marker reaches a request in a whole-repository run, in a scoped run or from a nested ignored file) (evidence: scope.go; review.go; canon.go; .gitignore) (source: request)
+- Nothing under the repository's `.kogen/local` folder is ever sent, at any depth below it, with or without Git metadata and whether or not a `.gitignore` names it, in whole-repository and scoped runs alike. (decision: D2, round 1) (constraint: applies when a scoped path names `.kogen`, `.kogen/local` or a file below it) (evidence: review.go; canon.go; model_review.go; review_test.go; canon_test.go) (source: request)
+- A named path that exists but is an ignored file, a file inside an ignored folder, or `.kogen/local` or something below it is accepted like any other existing path: doctor still exits as it would, and the path contributes no content to any request. It is not rejected and not read. Named paths that are missing or escape the repository are still rejected as before. (decision: D3, round 1) (constraint: an explicit path never exposes the contents of an ignored or private file) (evidence: scope.go; scope_test.go; review_test.go) (assumption: The request says explicit paths must never expose private contents but not whether such a path is an error; staying consistent with how a path under `.kogen/local` is already handled, it is accepted and contributes nothing.) (source: request)
+- Without Git metadata no ignore rules exist to ask, so only `.kogen/local` is excluded and every other source and feature file stays in scope; the checkout is not treated as empty and `.gitignore` files are not interpreted. (decision: D3a, round 1) (constraint: legitimate sources and feature text reach the request in a checkout without Git metadata) (evidence: scope.go; review.go; canon.go) (assumption: The request gives no definition of "ignored" outside Git; reading it as Git's ignore rules, so a checkout without Git metadata sends everything except `.kogen/local`, is a reading the user must confirm.) (source: request)
+- When a checkout has Git metadata but Git cannot list its ignored files, the reviews send nothing and report their existing "Review failed; no judgment was made" line rather than sending unfiltered input. (decision: D4, round 1) (constraint: no unfiltered request after a failed ignore lookup) (evidence: review.go; canon.go) (assumption: The request is silent on a failing Git; failing closed is chosen because private files must not leave the tree.) (source: request)
+- Acceptance runs the built doctor against temporary repositories with markers that are synthetic text: a recording Claude Code double installed in a temporary HOME (kogen-executor's offline seam, with KOGEN_CLAUDE_CODE_URL pointing at an unused local address, no OPENAI_API_KEY, no credentials) and a Canon double on PATH. No network and no real credential is used. The seam locations are literals copied from the existing symlinked-root step file. (decision: D5, round 1) (constraint: the double records every request it receives) (evidence: features/steps/doctor-symlinked-root-review-parity__cli.js; model_review.go) (assumption: The seam is not re-verified against the executor source beyond running the double against the built doctor.) (source: request)
+- The new acceptance driver sets no hard scenario, command or subprocess deadline: it calls `setDefaultTimeout(-1)` (Cucumber's no-deadline value, which replaces its default 5-second step limit) and passes no timeout option to any child process. Existing project checks and `.kogen/project.yaml` are left unchanged. (decision: D6, round 1) (constraint: no positive setDefaultTimeout value, no timeout option on spawnSync or other child processes) (evidence: features/steps/doctor-symlinked-root-review-parity__cli.js) (assumption: Cucumber 13.3.0 treats a negative default timeout as no deadline, observed in its user_code_runner and not in a tracked file.) (source: request)
+- No hard limits: this change adds no cap on files, time or tries, and each review stays one model request however many files are selected. (decision: D7, round 1) (constraint: no new limit of any kind) (evidence: review.go; canon.go) (source: request)
+- Not wanted, honoured: no comments, no fallbacks, no options, nothing beyond the outcomes above. (decision: D8, round 1) (constraint: no comments, fallbacks or options) (evidence: scope.go) (source: request)
+
+## Source comparison
+- Addressed: ignored local files and `.kogen/local` out of whole-repository model input — scenario "A whole-repository review leaves out ignored local files and private settings" (D1, D2).
+- Addressed: explicit paths never expose their contents — scenario "Explicit paths never expose ignored local files or private settings", with relative and absolute spellings (D3).
+- Addressed: legitimate sources and feature text stay in scope, including without Git metadata — scenario "A checkout without Git metadata keeps its sources and features and still leaves out private settings" and the legitimate files of the other scenarios (D3a).
+- Addressed: recording double with synthetic markers for whole, explicit and nested paths, no network, no credentials — all scenarios (D5).
+- Addressed: the driver sets no hard scenario, command or subprocess timeout — D6; existing project checks are unchanged.
+- Kept unchanged: the Room decisions on kogen-canon checks and model review, the review model being a lineup role, every model call going through kogen-executor, modules before libraries, no AGENTS.md or GEMINI.md, and no hard limits; the timeouts already inside doctor's own code are outside this request and are not touched.
+
+## Tests
+- Whole-repository reviews send no ignored local file and nothing under `.kogen/local`, including nested ignored files, and still send legitimate sources and features: scenario through the built CLI with a Git checkout fixture (scenario)
+- Explicit paths naming ignored files, ignored folders or `.kogen/local` contribute nothing while neighbouring legitimate paths are still reviewed: scenario through the built CLI (scenario)
+- A checkout without Git metadata keeps all sources and features and still excludes `.kogen/local`: scenario through the built CLI (scenario)
+- findFeatures and writeCanonSources skip ignored files at the top level and nested, with and without Git metadata, and keep tracked and untracked unignored files: unit tests in review_test.go and canon_test.go using a temporary `git init` repository (regression)
+- Symlinked roots, scope selection and rejection of missing or escaping paths keep working: existing TestFindFeaturesSymlinkRoot, TestCanonSourcesSymlinkRoot and TestScope (existing)
+- none: the request adds no operation whose work depends on how many records it processes; each review is still one model request over the selected files, so no scenario comparing 10 and 100 files is added
+
+## Feasibility
+- none

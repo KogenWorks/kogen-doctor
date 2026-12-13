@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -63,21 +62,8 @@ func reviewCanon(repo string, scope reviewScope) canonReview {
 }
 
 func writeCanonSources(input *strings.Builder, repo string, scope reviewScope) error {
-	root, err := filepath.EvalSymlinks(repo)
-	if err != nil {
-		return err
-	}
-	return filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if entry.IsDir() {
-			if path != root && (entry.Name() == ".git" || path == filepath.Join(root, ".kogen", "local")) {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !entry.Type().IsRegular() || filepath.Ext(path) == ".md" || filepath.Ext(path) == ".feature" || !scope.includes(root, path) {
+	return walkReviewFiles(repo, func(root, path string) error {
+		if filepath.Ext(path) == ".md" || filepath.Ext(path) == ".feature" || !scope.includes(root, path) {
 			return nil
 		}
 		data, err := os.ReadFile(path)

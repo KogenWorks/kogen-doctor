@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -29,22 +28,9 @@ type featureFile struct {
 }
 
 func findFeatures(repo string, scope reviewScope) ([]featureFile, error) {
-	root, err := filepath.EvalSymlinks(repo)
-	if err != nil {
-		return nil, err
-	}
 	var features []featureFile
-	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if path != root && (d.Name() == ".git" || path == filepath.Join(root, ".kogen", "local")) {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !d.Type().IsRegular() || filepath.Ext(path) != ".feature" || !scope.includes(root, path) {
+	err := walkReviewFiles(repo, func(root, path string) error {
+		if filepath.Ext(path) != ".feature" || !scope.includes(root, path) {
 			return nil
 		}
 		data, err := os.ReadFile(path)
@@ -65,17 +51,24 @@ func findFeatures(repo string, scope reviewScope) ([]featureFile, error) {
 func reviewPrinciples(repo string, scope reviewScope) principlesReview {
 	var review principlesReview
 	readmePath := filepath.Join(repo, "README.md")
-	info, err := os.Lstat(readmePath)
-	if err == nil && info.Mode()&os.ModeSymlink != 0 {
-		review.Skipped = "no README.md with Room principles"
+	var readme []byte
+	err := walkReviewFiles(repo, func(root, path string) error {
+		if path != filepath.Join(root, "README.md") {
+			return nil
+		}
+		var err error
+		readme, err = os.ReadFile(path)
+		return err
+	})
+	if err != nil {
+		review.Problem = "reading features: " + err.Error()
 		return review
 	}
-	readme, err := os.ReadFile(readmePath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			review.Skipped = "no README.md with Room principles"
-		} else {
+	if readme == nil {
+		if _, err := os.Stat(readmePath); err != nil && !os.IsNotExist(err) {
 			review.Problem = err.Error()
+		} else {
+			review.Skipped = "no README.md with Room principles"
 		}
 		return review
 	}

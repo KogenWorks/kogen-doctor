@@ -136,7 +136,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	review := reviewPrinciples(repo, scope)
 	canon := reviewCanon(repo, scope)
 	if review.Skipped != "" && canon.Problem != "" {
-		if _, roleErr := reviewRole(repo); roleErr != nil {
+		if _, roleErr := reviewRole(repo); roleErr != nil && canon.Problem != roleErr.Error() {
 			canon.Problem += "; " + roleErr.Error()
 		}
 	}

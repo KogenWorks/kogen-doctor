@@ -50,6 +50,10 @@ func oldImport(path string) bool {
 }
 
 func inspectPaths(repo string) (bool, []pathFinding) {
+	repo, err := filepath.EvalSymlinks(repo)
+	if err != nil {
+		return false, nil
+	}
 	var modules []string
 	var sources []string
 	_ = filepath.WalkDir(repo, func(path string, entry os.DirEntry, err error) error {
@@ -60,6 +64,9 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 			if entry.Name() == ".git" {
 				return filepath.SkipDir
 			}
+			return nil
+		}
+		if !entry.Type().IsRegular() {
 			return nil
 		}
 		if entry.Name() == "go.mod" {

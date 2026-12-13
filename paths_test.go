@@ -49,6 +49,46 @@ func TestInspectPaths(t *testing.T) {
 	}
 }
 
+func TestInspectPathsSymlinkRoot(t *testing.T) {
+	parent := t.TempDir()
+	repo := filepath.Join(parent, "kogen-doctor")
+	for _, dir := range []string{repo, filepath.Join(repo, "cli"), filepath.Join(repo, "linked"), filepath.Join(repo, ".git")} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files := map[string]string{
+		"kogen-doctor/go.mod":        "module example.com/thing\n",
+		"kogen-doctor/cli/go.mod":    "module github.com/old/kogen-loop\n",
+		"kogen-doctor/cli/main.go":   "package main\nimport _ \"github.com/old/kogen-canon/pkg\"\n",
+		"kogen-doctor/.git/stale.go": "package stale\nimport _ \"github.com/old/kogen-loop\"\n",
+		"outside.mod":                "module github.com/old/kogen-build\n",
+		"outside.go":                 "package outside\nimport _ \"github.com/old/kogen-build\"\n",
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(parent, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for link, target := range map[string]string{
+		"root-link":                  "kogen-doctor",
+		"kogen-doctor/linked/go.mod": "outside.mod",
+		"kogen-doctor/cli/linked.go": "outside.go",
+		"kogen-doctor/linked-dir":    "kogen-doctor/cli",
+	} {
+		if err := os.Symlink(filepath.Join(parent, target), filepath.Join(parent, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []pathFinding{{"cli/go.mod", "github.com/old/kogen-loop"}, {"go.mod", "example.com/thing"}, {"cli/main.go", "github.com/old/kogen-canon/pkg"}}
+	for _, root := range []string{repo, filepath.Join(parent, "root-link")} {
+		has, got := inspectPaths(root)
+		if !has || !reflect.DeepEqual(got, want) {
+			t.Errorf("inspectPaths(%q) = %v, %v, want true, %v", root, has, got, want)
+		}
+	}
+}
+
 func TestOldImport(t *testing.T) {
 	for _, tc := range []struct {
 		path string

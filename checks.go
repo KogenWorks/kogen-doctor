@@ -43,7 +43,7 @@ func checksForRepo(repo string, declared []check) []check {
 		for i := 0; i < len(line); i++ {
 			c := line[i]
 			if sigil != "" {
-				if c == '\\' && !raw {
+				if c == '\\' && (!raw || len(sigil) == 1) {
 					i++
 				} else if strings.HasPrefix(line[i:], sigil) && (len(sigil) != 3 || strings.Trim(line[:i], " \t") == "") {
 					i += len(sigil) - 1

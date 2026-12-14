@@ -164,7 +164,7 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 					}
 				}
 			}
-			if (kind != "require" && kind != "replace" && kind != "exclude") || len(fields) == 0 || fields[0] == ")" {
+			if (kind != "require" && kind != "replace" && kind != "exclude" && kind != "tool") || len(fields) == 0 || fields[0] == ")" {
 				continue
 			}
 			paths := []string{fields[0]}

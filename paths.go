@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 var componentPaths = map[string]string{
@@ -168,7 +169,36 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 					tokens.WriteByte(c)
 				}
 			}
-			fields := strings.Fields(tokens.String())
+			var fields []string
+			start := -1
+			quote = 0
+			escaped = false
+			text := tokens.String()
+			for i, c := range text {
+				if quote != 0 {
+					if escaped {
+						escaped = false
+					} else if c == '\\' && quote == '"' {
+						escaped = true
+					} else if c == rune(quote) {
+						quote = 0
+					}
+				} else if c == '"' || c == '`' {
+					quote = byte(c)
+				} else if unicode.IsSpace(c) {
+					if start >= 0 {
+						fields = append(fields, text[start:i])
+						start = -1
+					}
+					continue
+				}
+				if start < 0 {
+					start = i
+				}
+			}
+			if start >= 0 {
+				fields = append(fields, text[start:])
+			}
 			if len(fields) == 0 {
 				continue
 			}

@@ -54,7 +54,7 @@ func checksForRepo(repo string, declared []check) []check {
 			if quote != "" {
 				if c == '\\' {
 					i++
-				} else if strings.HasPrefix(line[i:], quote) {
+				} else if strings.HasPrefix(line[i:], quote) && (len(quote) != 3 || strings.Trim(line[:i], " \t") == "") {
 					i += len(quote) - 1
 					quote = ""
 				}

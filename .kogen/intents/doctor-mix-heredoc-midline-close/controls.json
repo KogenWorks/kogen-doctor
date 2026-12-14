@@ -1,0 +1,84 @@
+{
+  "correct": {
+    "files": {
+      "checks.go": {
+        "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -54,7 +54,7 @@\n \t\t\tif quote != \"\" {\n \t\t\t\tif c == '\\\\' {\n \t\t\t\t\ti++\n-\t\t\t\t} else if strings.HasPrefix(line[i:], quote) {\n+\t\t\t\t} else if strings.HasPrefix(line[i:], quote) && (len(quote) == 1 || strings.Trim(line[:i], \" \\t\") == \"\") {\n \t\t\t\t\ti += len(quote) - 1\n \t\t\t\t\tquote = \"\"\n \t\t\t\t}\n"
+      },
+      "checks_test.go": {
+        "patch": "--- a/checks_test.go\n+++ b/checks_test.go\n@@ -269,6 +269,17 @@\n \t\t{name: \"digit suffix\", mix: `def deps, do: [{:kogen_credo2, \"~> 0.1\"}]`, declared: base, want: base},\n \t\t{name: \"double quoted heredoc\", mix: \"description = \\\"\\\"\\\"\\nA \\\"quote\\\" and :kogen_credo\\n\\\"\\\"\\\"\", declared: base, want: base},\n \t\t{name: \"single quoted heredoc\", mix: \"description = '''\\nA 'quote' and :kogen_credo\\n'''\", declared: base, want: base},\n+\t\t{name: \"double heredoc with mid-line delimiter\", mix: \"description = \\\"\\\"\\\"\\n    example: \\\"\\\"\\\" :kogen_credo\\n    \\\"\\\"\\\"\", declared: base, want: base},\n+\t\t{name: \"double heredoc with space prefix\", mix: \"description = \\\"\\\"\\\"\\n    body\\n    \\\"\\\"\\\"; [{:kogen_credo, []}]\", declared: base, want: []check{base[0], credo}},\n+\t\t{name: \"double heredoc with tab prefix\", mix: \"description = \\\"\\\"\\\"\\n\\tbody\\n\\t\\\"\\\"\\\"; [{:kogen_credo, []}]\", declared: base, want: []check{base[0], credo}},\n+\t\t{name: \"double heredoc with mixed prefix\", mix: \"description = \\\"\\\"\\\"\\n \\tbody\\n \\t\\\"\\\"\\\"; [{:kogen_credo, []}]\", declared: base, want: []check{base[0], credo}},\n+\t\t{name: \"double heredoc with empty prefix\", mix: \"description = \\\"\\\"\\\"\\nbody\\n\\\"\\\"\\\"; [{:kogen_credo, []}]\", declared: base, want: []check{base[0], credo}},\n+\t\t{name: \"single heredoc with mid-line delimiter\", mix: \"description = '''\\n    example: ''' :kogen_credo\\n    '''\", declared: base, want: base},\n+\t\t{name: \"single heredoc with space prefix\", mix: \"description = '''\\n    body\\n    '''; [{:kogen_credo, []}]\", declared: base, want: []check{base[0], credo}},\n+\t\t{name: \"single heredoc with tab prefix\", mix: \"description = '''\\n\\tbody\\n\\t'''; [{:kogen_credo, []}]\", declared: base, want: []check{base[0], credo}},\n+\t\t{name: \"single heredoc with mixed prefix\", mix: \"description = '''\\n \\tbody\\n \\t'''; [{:kogen_credo, []}]\", declared: base, want: []check{base[0], credo}},\n+\t\t{name: \"single heredoc with empty prefix\", mix: \"description = '''\\nbody\\n'''; [{:kogen_credo, []}]\", declared: base, want: []check{base[0], credo}},\n+\t\t{name: \"nonbreaking space does not indent heredoc\", mix: \"description = \\\"\\\"\\\"\\n     \\\"\\\"\\\" :kogen_credo\\n    \\\"\\\"\\\"\", declared: base, want: base},\n \t\t{name: \"dependency after heredoc\", mix: \"description = \\\"\\\"\\\"\\n# text\\n\\\"\\\"\\\"\\n[{:kogen_credo, []}]\", declared: base, want: []check{base[0], credo}},\n \t\t{name: \"typespec operator\", mix: \"@type name ::kogen_credo()\", declared: base, want: base},\n \t\t{name: \"combining mark suffix\", mix: \":kogen_credo\\u0301\", declared: base, want: base},\n"
+      }
+    }
+  },
+  "wrong": [
+    {
+      "name": "double heredocs still close mid-line",
+      "scenario": "Ignore a mid-line triple double quote",
+      "step": "Then doctor-mix-heredoc-midline-close: the successful checks in order are:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -54,7 +54,7 @@\n \t\t\tif quote != \"\" {\n \t\t\t\tif c == '\\\\' {\n \t\t\t\t\ti++\n-\t\t\t\t} else if strings.HasPrefix(line[i:], quote) && (len(quote) == 1 || strings.Trim(line[:i], \" \\t\") == \"\") {\n+\t\t\t\t} else if strings.HasPrefix(line[i:], quote) && (quote != \"\\\"\\\"\\\"\" || strings.Trim(line[:i], \" \\t\") == \"\") {\n \t\t\t\t\ti += len(quote) - 1\n \t\t\t\t\tquote = \"\"\n \t\t\t\t}\n"
+        }
+      }
+    },
+    {
+      "name": "single heredocs still close mid-line",
+      "scenario": "Ignore a mid-line triple single quote",
+      "step": "Then doctor-mix-heredoc-midline-close: the successful checks in order are:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -54,7 +54,7 @@\n \t\t\tif quote != \"\" {\n \t\t\t\tif c == '\\\\' {\n \t\t\t\t\ti++\n-\t\t\t\t} else if strings.HasPrefix(line[i:], quote) && (len(quote) == 1 || strings.Trim(line[:i], \" \\t\") == \"\") {\n+\t\t\t\t} else if strings.HasPrefix(line[i:], quote) && (quote != \"'''\" || strings.Trim(line[:i], \" \\t\") == \"\") {\n \t\t\t\t\ti += len(quote) - 1\n \t\t\t\t\tquote = \"\"\n \t\t\t\t}\n"
+        }
+      }
+    },
+    {
+      "name": "all whitespace counts as horizontal indentation",
+      "scenario": "A nonbreaking space is not heredoc indentation",
+      "step": "Then doctor-mix-heredoc-midline-close: the successful checks in order are:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -54,7 +54,7 @@\n \t\t\tif quote != \"\" {\n \t\t\t\tif c == '\\\\' {\n \t\t\t\t\ti++\n-\t\t\t\t} else if strings.HasPrefix(line[i:], quote) && (len(quote) == 1 || strings.Trim(line[:i], \" \\t\") == \"\") {\n+\t\t\t\t} else if strings.HasPrefix(line[i:], quote) && (len(quote) == 1 || strings.TrimSpace(line[:i]) == \"\") {\n \t\t\t\t\ti += len(quote) - 1\n \t\t\t\t\tquote = \"\"\n \t\t\t\t}\n"
+        }
+      }
+    },
+    {
+      "name": "only spaces count as horizontal indentation",
+      "scenario": "Detect a dependency after a tab-indented triple single quote",
+      "step": "Then doctor-mix-heredoc-midline-close: the successful checks in order are:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -54,7 +54,7 @@\n \t\t\tif quote != \"\" {\n \t\t\t\tif c == '\\\\' {\n \t\t\t\t\ti++\n-\t\t\t\t} else if strings.HasPrefix(line[i:], quote) && (len(quote) == 1 || strings.Trim(line[:i], \" \\t\") == \"\") {\n+\t\t\t\t} else if strings.HasPrefix(line[i:], quote) && (len(quote) == 1 || strings.Trim(line[:i], \" \") == \"\") {\n \t\t\t\t\ti += len(quote) - 1\n \t\t\t\t\tquote = \"\"\n \t\t\t\t}\n"
+        }
+      }
+    },
+    {
+      "name": "indentation is incorrectly required for ordinary quotes too",
+      "scenario": "Keep detecting a real dependency after ordinary literals",
+      "step": "Then doctor-mix-heredoc-midline-close: the successful checks in order are:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -54,7 +54,7 @@\n \t\t\tif quote != \"\" {\n \t\t\t\tif c == '\\\\' {\n \t\t\t\t\ti++\n-\t\t\t\t} else if strings.HasPrefix(line[i:], quote) && (len(quote) == 1 || strings.Trim(line[:i], \" \\t\") == \"\") {\n+\t\t\t\t} else if strings.HasPrefix(line[i:], quote) && (strings.Trim(line[:i], \" \\t\") == \"\") {\n \t\t\t\t\ti += len(quote) - 1\n \t\t\t\t\tquote = \"\"\n \t\t\t\t}\n"
+        }
+      }
+    },
+    {
+      "name": "sigils stop shielding their contents",
+      "scenario": "Keep ignoring mentions in ordinary strings, sigils and comments",
+      "step": "Then doctor-mix-heredoc-midline-close: the successful checks in order are:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -73,7 +73,7 @@\n \t\t\tif c == '#' {\n \t\t\t\tbreak\n \t\t\t}\n-\t\t\tif c == '~' && i+2 < len(line) && ((line[i+1] >= 'a' && line[i+1] <= 'z') || (line[i+1] >= 'A' && line[i+1] <= 'Z')) {\n+\t\t\tif c == 0 && i+2 < len(line) && ((line[i+1] >= 'a' && line[i+1] <= 'z') || (line[i+1] >= 'A' && line[i+1] <= 'Z')) {\n \t\t\t\tj := i + 2\n \t\t\t\tif line[i+1] >= 'A' && line[i+1] <= 'Z' {\n \t\t\t\t\tfor j < len(line) && line[j] >= 'A' && line[j] <= 'Z' {\n"
+        }
+      }
+    },
+    {
+      "name": "comments stop shielding their contents",
+      "scenario": "Keep ignoring mentions in ordinary strings, sigils and comments",
+      "step": "Then doctor-mix-heredoc-midline-close: the successful checks in order are:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -70,7 +70,7 @@\n \t\t\t\t\tcontinue\n \t\t\t\t}\n \t\t\t}\n-\t\t\tif c == '#' {\n+\t\t\tif c == 0 {\n \t\t\t\tbreak\n \t\t\t}\n \t\t\tif c == '~' && i+2 < len(line) && ((line[i+1] >= 'a' && line[i+1] <= 'z') || (line[i+1] >= 'A' && line[i+1] <= 'Z')) {\n"
+        }
+      }
+    }
+  ]
+}

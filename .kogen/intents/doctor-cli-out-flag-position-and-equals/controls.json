@@ -1,0 +1,84 @@
+{
+  "correct": {
+    "files": {
+      "checks.go": {
+        "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -93,17 +93,26 @@\n \t\treturn fail(2, usage)\n \t}\n \trepo := args[0]\n-\tpaths := args[1:]\n+\tvar paths []string\n \tout := \"\"\n \thasOut := false\n-\tif len(paths) >= 2 && paths[len(paths)-2] == \"--out\" {\n-\t\thasOut = true\n-\t\tout = paths[len(paths)-1]\n-\t\tpaths = paths[:len(paths)-2]\n-\t}\n-\tfor _, path := range paths {\n-\t\tif strings.HasPrefix(path, \"-\") {\n+\tfor i := 1; i < len(args); i++ {\n+\t\targ := args[i]\n+\t\tif arg == \"--out\" {\n+\t\t\tif hasOut || i+1 == len(args) || args[i+1] == \"\" || strings.HasPrefix(args[i+1], \"-\") {\n+\t\t\t\treturn fail(2, usage)\n+\t\t\t}\n+\t\t\ti++\n+\t\t\tout, hasOut = args[i], true\n+\t\t} else if value, ok := strings.CutPrefix(arg, \"--out=\"); ok {\n+\t\t\tif hasOut || value == \"\" {\n+\t\t\t\treturn fail(2, usage)\n+\t\t\t}\n+\t\t\tout, hasOut = value, true\n+\t\t} else if strings.HasPrefix(arg, \"-\") {\n \t\t\treturn fail(2, usage)\n+\t\t} else {\n+\t\t\tpaths = append(paths, arg)\n \t\t}\n \t}\n \tscope, err := makeScope(repo, paths)\n"
+      },
+      "checks_test.go": {
+        "patch": "--- a/checks_test.go\n+++ b/checks_test.go\n@@ -96,7 +96,7 @@\n \t}\n }\n func TestUsage(t *testing.T) {\n-\tfor _, args := range [][]string{nil, {\"repo\", \"--out\"}, {\"repo\", \"--unknown\", \"file\"}, {\"--unknown\"}, {\"repo\", \"--out\", \"file\", \"extra\"}} {\n+\tfor _, args := range [][]string{nil, {\"repo\", \"--out\"}, {\"repo\", \"--unknown\", \"file\"}, {\"--unknown\"}, {\"repo\", \"--out\", \"file\", \"--out\", \"extra\"}} {\n \t\tvar stdout, stderr bytes.Buffer\n \t\tif code := run(args, &stdout, &stderr); code != 2 || stdout.Len() != 0 || stderr.String() != \"usage: kogen-doctor <repo-dir> [<path>...] [--out <file>]\\n\" {\n \t\t\tt.Fatalf(\"args=%v code=%d stdout=%q stderr=%q\", args, code, stdout.String(), stderr.String())\n"
+      }
+    }
+  },
+  "wrong": [
+    {
+      "name": "split option must still be last",
+      "scenario": "Put the separated output option before the selected file",
+      "step": "Then doctor-cli-out-flag-position-and-equals: the report is written only to outFile and its Room principles review contains \"Not run: no Gherkin feature files.\"",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -99,7 +99,7 @@\n \tfor i := 1; i < len(args); i++ {\n \t\targ := args[i]\n \t\tif arg == \"--out\" {\n-\t\t\tif hasOut || i+1 == len(args) || args[i+1] == \"\" || strings.HasPrefix(args[i+1], \"-\") {\n+\t\t\tif hasOut || i+2 != len(args) || args[i+1] == \"\" || strings.HasPrefix(args[i+1], \"-\") {\n \t\t\t\treturn fail(2, usage)\n \t\t\t}\n \t\t\ti++\n"
+        }
+      }
+    },
+    {
+      "name": "ignore review scope in file output mode",
+      "scenario": "Put the separated output option before the selected file",
+      "step": "Then doctor-cli-out-flag-position-and-equals: the report is written only to outFile and its Room principles review contains \"Not run: no Gherkin feature files.\"",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -115,6 +115,9 @@\n \t\t\tpaths = append(paths, arg)\n \t\t}\n \t}\n+\tif hasOut {\n+\t\tpaths = nil\n+\t}\n \tscope, err := makeScope(repo, paths)\n \tif err != nil {\n \t\tfmt.Fprintln(stderr, strings.ReplaceAll(err.Error(), \"\\n\", `\\n`))\n"
+        }
+      }
+    },
+    {
+      "name": "equals spelling unsupported",
+      "scenario": "Use equals without selected files",
+      "step": "Then doctor-cli-out-flag-position-and-equals: the report is written only to outFile and its Room principles review contains \"Review failed; no judgment was made:\"",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -104,7 +104,7 @@\n \t\t\t}\n \t\t\ti++\n \t\t\tout, hasOut = args[i], true\n-\t\t} else if value, ok := strings.CutPrefix(arg, \"--out=\"); ok {\n+\t\t} else if value, ok := strings.CutPrefix(arg, \"--output=\"); ok {\n \t\t\tif hasOut || value == \"\" {\n \t\t\t\treturn fail(2, usage)\n \t\t\t}\n"
+        }
+      }
+    },
+    {
+      "name": "allow repeated output options",
+      "scenario": "Reject duplicate output options",
+      "step": "Then doctor-cli-out-flag-position-and-equals: doctor exits with code 2 and prints only this usage line to stderr:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -99,13 +99,13 @@\n \tfor i := 1; i < len(args); i++ {\n \t\targ := args[i]\n \t\tif arg == \"--out\" {\n-\t\t\tif hasOut || i+1 == len(args) || args[i+1] == \"\" || strings.HasPrefix(args[i+1], \"-\") {\n+\t\t\tif i+1 == len(args) || args[i+1] == \"\" || strings.HasPrefix(args[i+1], \"-\") {\n \t\t\t\treturn fail(2, usage)\n \t\t\t}\n \t\t\ti++\n \t\t\tout, hasOut = args[i], true\n \t\t} else if value, ok := strings.CutPrefix(arg, \"--out=\"); ok {\n-\t\t\tif hasOut || value == \"\" {\n+\t\t\tif value == \"\" {\n \t\t\t\treturn fail(2, usage)\n \t\t\t}\n \t\t\tout, hasOut = value, true\n"
+        }
+      }
+    },
+    {
+      "name": "ignore empty equals value",
+      "scenario": "Reject an empty equals value",
+      "step": "Then doctor-cli-out-flag-position-and-equals: doctor exits with code 2 and prints only this usage line to stderr:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -105,7 +105,10 @@\n \t\t\ti++\n \t\t\tout, hasOut = args[i], true\n \t\t} else if value, ok := strings.CutPrefix(arg, \"--out=\"); ok {\n-\t\t\tif hasOut || value == \"\" {\n+\t\t\tif value == \"\" {\n+\t\t\t\tcontinue\n+\t\t\t}\n+\t\t\tif hasOut {\n \t\t\t\treturn fail(2, usage)\n \t\t\t}\n \t\t\tout, hasOut = value, true\n"
+        }
+      }
+    },
+    {
+      "name": "ignore missing separated value",
+      "scenario": "Reject a missing separated value",
+      "step": "Then doctor-cli-out-flag-position-and-equals: doctor exits with code 2 and prints only this usage line to stderr:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -99,7 +99,10 @@\n \tfor i := 1; i < len(args); i++ {\n \t\targ := args[i]\n \t\tif arg == \"--out\" {\n-\t\t\tif hasOut || i+1 == len(args) || args[i+1] == \"\" || strings.HasPrefix(args[i+1], \"-\") {\n+\t\t\tif i+1 == len(args) {\n+\t\t\t\tcontinue\n+\t\t\t}\n+\t\t\tif hasOut || args[i+1] == \"\" || strings.HasPrefix(args[i+1], \"-\") {\n \t\t\t\treturn fail(2, usage)\n \t\t\t}\n \t\t\ti++\n"
+        }
+      }
+    },
+    {
+      "name": "ignore unknown flags",
+      "scenario": "Reject an unknown flag",
+      "step": "Then doctor-cli-out-flag-position-and-equals: doctor exits with code 2 and prints only this usage line to stderr:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -110,7 +110,7 @@\n \t\t\t}\n \t\t\tout, hasOut = value, true\n \t\t} else if strings.HasPrefix(arg, \"-\") {\n-\t\t\treturn fail(2, usage)\n+\t\t\tcontinue\n \t\t} else {\n \t\t\tpaths = append(paths, arg)\n \t\t}\n"
+        }
+      }
+    }
+  ]
+}

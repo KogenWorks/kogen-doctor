@@ -93,17 +93,32 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return fail(2, usage)
 	}
 	repo := args[0]
-	paths := args[1:]
+	var paths []string
 	out := ""
 	hasOut := false
-	if len(paths) >= 2 && paths[len(paths)-2] == "--out" {
-		hasOut = true
-		out = paths[len(paths)-1]
-		paths = paths[:len(paths)-2]
-	}
-	for _, path := range paths {
-		if strings.HasPrefix(path, "-") {
+	for i := 1; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--out" || strings.HasPrefix(arg, "--out=") {
+			if hasOut {
+				return fail(2, usage)
+			}
+			hasOut = true
+			if arg == "--out" {
+				if i+1 == len(args) || strings.HasPrefix(args[i+1], "-") {
+					return fail(2, usage)
+				}
+				i++
+				out = args[i]
+			} else {
+				out = strings.TrimPrefix(arg, "--out=")
+			}
+			if out == "" {
+				return fail(2, usage)
+			}
+		} else if strings.HasPrefix(arg, "-") {
 			return fail(2, usage)
+		} else {
+			paths = append(paths, arg)
 		}
 	}
 	scope, err := makeScope(repo, paths)

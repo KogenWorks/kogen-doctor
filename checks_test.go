@@ -96,11 +96,50 @@ func TestConfigErrors(t *testing.T) {
 	}
 }
 func TestUsage(t *testing.T) {
-	for _, args := range [][]string{nil, {"repo", "--out"}, {"repo", "--unknown", "file"}, {"--unknown"}, {"repo", "--out", "file", "extra"}} {
+	for _, args := range [][]string{nil, {"repo", "--out"}, {"repo", "--out="}, {"repo", "--out", ""}, {"repo", "--out", "--unknown"}, {"repo", "--unknown", "file"}, {"--unknown"}, {"repo", "--out", "file", "--out", "file"}, {"repo", "--out=file", "--out=file"}, {"repo", "--out=file", "--out", "file"}, {"repo", "--out", "file", "--out=file"}} {
 		var stdout, stderr bytes.Buffer
 		if code := run(args, &stdout, &stderr); code != 2 || stdout.Len() != 0 || stderr.String() != "usage: kogen-doctor <repo-dir> [<path>...] [--out <file>]\n" {
 			t.Fatalf("args=%v code=%d stdout=%q stderr=%q", args, code, stdout.String(), stderr.String())
 		}
+	}
+}
+func TestOutputFlagForms(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		equals bool
+		scoped bool
+	}{
+		{"separated before path", false, true},
+		{"equals whole repository", true, false},
+		{"equals before path", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := project(t, "commands:\n  checks:\n    - name: local\n      run: 'true'\n")
+			writeFiles(t, repo, map[string]string{"README.md": "principles", "a.go": "package a", "outside.feature": "Feature: outside", ".kogen/models.yaml": "invalid: ["})
+			out := filepath.Join(t.TempDir(), "report")
+			args := []string{repo}
+			if tc.equals {
+				args = append(args, "--out="+out)
+			} else {
+				args = append(args, "--out", out)
+			}
+			if tc.scoped {
+				args = append(args, "a.go")
+			}
+			var stdout, stderr bytes.Buffer
+			code := run(args, &stdout, &stderr)
+			data, err := os.ReadFile(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "Review failed; no judgment was made:"
+			if tc.scoped {
+				want = "Not run: no Gherkin feature files."
+			}
+			if stdout.Len() != 0 || stderr.Len() != 0 || !strings.Contains(string(data), want) || !strings.Contains(string(data), "passed 1 of 1") {
+				t.Fatalf("got code=%d stdout=%q stderr=%q report=%q; want written report containing %q", code, stdout.String(), stderr.String(), data, want)
+			}
+		})
 	}
 }
 func TestInvalidPathBeforeChecks(t *testing.T) {

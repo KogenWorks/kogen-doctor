@@ -281,3 +281,38 @@ func TestOtherComponentDeclaringCanonModule(t *testing.T) {
 		t.Fatalf("findings=%v", findings)
 	}
 }
+
+func TestInspectPathsQuotedPathAdjacentToken(t *testing.T) {
+	for _, tc := range []struct {
+		name, quote, open, close string
+	}{
+		{"double single", "\"", " ", ""},
+		{"backtick single", "`", " ", ""},
+		{"double block", "\"", " (\n ", "\n)"},
+		{"backtick block", "`", " (\n ", "\n)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := tc.quote
+			mod := "module example.com/app\n" +
+				"require" + tc.open + q + "github.com/old/kogen-canon" + q + "v0.1.0" + tc.close + "\n" +
+				"replace" + tc.open + q + "github.com/old/kogen-setup" + q + "v0.1.0 => " + q + "github.com/old/kogen-doctor" + q + "v0.2.0" + tc.close + "\n" +
+				"exclude" + tc.open + q + "github.com/old/kogen-loop" + q + "v0.1.0" + tc.close + "\n" +
+				"tool" + tc.open + q + "github.com/old/kogen-loop/cmd/loop" + q + "extra" + tc.close + "\n"
+			repo := t.TempDir()
+			if err := os.WriteFile(filepath.Join(repo, "go.mod"), []byte(mod), 0600); err != nil {
+				t.Fatal(err)
+			}
+			want := []pathFinding{
+				{"go.mod", "github.com/old/kogen-canon"},
+				{"go.mod", "github.com/old/kogen-setup"},
+				{"go.mod", "github.com/old/kogen-doctor"},
+				{"go.mod", "github.com/old/kogen-loop"},
+				{"go.mod", "github.com/old/kogen-loop/cmd/loop"},
+			}
+			has, got := inspectPaths(repo)
+			if !has || !reflect.DeepEqual(got, want) {
+				t.Fatalf("inspectPaths got %v, %v; want true, %v", has, got, want)
+			}
+		})
+	}
+}

@@ -1,0 +1,81 @@
+{
+  "correct": {
+    "files": {
+      "paths.go": {
+        "patch": "--- a/paths.go\n+++ b/paths.go\n@@ -120,6 +120,7 @@\n \t\t\t\t\t} else if c == '\\\\' && quote == '\"' {\n \t\t\t\t\t\tescaped = true\n \t\t\t\t\t} else if c == quote {\n+\t\t\t\t\t\ttokens.WriteByte(' ')\n \t\t\t\t\t\tquote = 0\n \t\t\t\t\t}\n \t\t\t\t} else if c == '\"' || c == '`' {\n"
+      }
+    }
+  },
+  "wrong": [
+    {
+      "name": "miss double quotes",
+      "scenario": "Double-quoted paths in single-line directives",
+      "step": "Then doctor-gomod-quoted-path-adjacent-version: doctor exits 1 and the Go module paths section is exactly:",
+      "files": {
+        "paths.go": {
+          "patch": "--- a/paths.go\n+++ b/paths.go\n@@ -120,7 +120,9 @@\n \t\t\t\t\t} else if c == '\\\\' && quote == '\"' {\n \t\t\t\t\t\tescaped = true\n \t\t\t\t\t} else if c == quote {\n-\t\t\t\t\t\ttokens.WriteByte(' ')\n+\t\t\t\t\t\tif c != '\"' {\n+\t\t\t\t\t\t\ttokens.WriteByte(' ')\n+\t\t\t\t\t\t}\n \t\t\t\t\t\tquote = 0\n \t\t\t\t\t}\n \t\t\t\t} else if c == '\"' || c == '`' {\n"
+        }
+      }
+    },
+    {
+      "name": "miss backticks",
+      "scenario": "Backtick-quoted paths in single-line directives",
+      "step": "Then doctor-gomod-quoted-path-adjacent-version: doctor exits 1 and the Go module paths section is exactly:",
+      "files": {
+        "paths.go": {
+          "patch": "--- a/paths.go\n+++ b/paths.go\n@@ -120,7 +120,9 @@\n \t\t\t\t\t} else if c == '\\\\' && quote == '\"' {\n \t\t\t\t\t\tescaped = true\n \t\t\t\t\t} else if c == quote {\n-\t\t\t\t\t\ttokens.WriteByte(' ')\n+\t\t\t\t\t\tif c != '`' {\n+\t\t\t\t\t\t\ttokens.WriteByte(' ')\n+\t\t\t\t\t\t}\n \t\t\t\t\t\tquote = 0\n \t\t\t\t\t}\n \t\t\t\t} else if c == '\"' || c == '`' {\n"
+        }
+      }
+    },
+    {
+      "name": "miss block entries",
+      "scenario": "Double-quoted paths in parenthesized blocks",
+      "step": "Then doctor-gomod-quoted-path-adjacent-version: doctor exits 1 and the Go module paths section is exactly:",
+      "files": {
+        "paths.go": {
+          "patch": "--- a/paths.go\n+++ b/paths.go\n@@ -120,7 +120,9 @@\n \t\t\t\t\t} else if c == '\\\\' && quote == '\"' {\n \t\t\t\t\t\tescaped = true\n \t\t\t\t\t} else if c == quote {\n-\t\t\t\t\t\ttokens.WriteByte(' ')\n+\t\t\t\t\t\tif block == \"\" {\n+\t\t\t\t\t\t\ttokens.WriteByte(' ')\n+\t\t\t\t\t\t}\n \t\t\t\t\t\tquote = 0\n \t\t\t\t\t}\n \t\t\t\t} else if c == '\"' || c == '`' {\n"
+        }
+      }
+    },
+    {
+      "name": "miss requires",
+      "scenario": "Double-quoted paths in single-line directives",
+      "step": "Then doctor-gomod-quoted-path-adjacent-version: doctor exits 1 and the Go module paths section is exactly:",
+      "files": {
+        "paths.go": {
+          "patch": "--- a/paths.go\n+++ b/paths.go\n@@ -120,7 +120,9 @@\n \t\t\t\t\t} else if c == '\\\\' && quote == '\"' {\n \t\t\t\t\t\tescaped = true\n \t\t\t\t\t} else if c == quote {\n-\t\t\t\t\t\ttokens.WriteByte(' ')\n+\t\t\t\t\t\tif !(block == \"require\" || block == \"\" && strings.HasPrefix(strings.TrimSpace(line), \"require\")) {\n+\t\t\t\t\t\t\ttokens.WriteByte(' ')\n+\t\t\t\t\t\t}\n \t\t\t\t\t\tquote = 0\n \t\t\t\t\t}\n \t\t\t\t} else if c == '\"' || c == '`' {\n"
+        }
+      }
+    },
+    {
+      "name": "miss replacement targets",
+      "scenario": "Double-quoted paths in single-line directives",
+      "step": "Then doctor-gomod-quoted-path-adjacent-version: doctor exits 1 and the Go module paths section is exactly:",
+      "files": {
+        "paths.go": {
+          "patch": "--- a/paths.go\n+++ b/paths.go\n@@ -120,7 +120,9 @@\n \t\t\t\t\t} else if c == '\\\\' && quote == '\"' {\n \t\t\t\t\t\tescaped = true\n \t\t\t\t\t} else if c == quote {\n-\t\t\t\t\t\ttokens.WriteByte(' ')\n+\t\t\t\t\t\tif !(block == \"replace\" || block == \"\" && strings.HasPrefix(strings.TrimSpace(line), \"replace\")) || !strings.Contains(line[:i], \"=>\") {\n+\t\t\t\t\t\t\ttokens.WriteByte(' ')\n+\t\t\t\t\t\t}\n \t\t\t\t\t\tquote = 0\n \t\t\t\t\t}\n \t\t\t\t} else if c == '\"' || c == '`' {\n"
+        }
+      }
+    },
+    {
+      "name": "miss excludes",
+      "scenario": "Double-quoted paths in single-line directives",
+      "step": "Then doctor-gomod-quoted-path-adjacent-version: doctor exits 1 and the Go module paths section is exactly:",
+      "files": {
+        "paths.go": {
+          "patch": "--- a/paths.go\n+++ b/paths.go\n@@ -120,7 +120,9 @@\n \t\t\t\t\t} else if c == '\\\\' && quote == '\"' {\n \t\t\t\t\t\tescaped = true\n \t\t\t\t\t} else if c == quote {\n-\t\t\t\t\t\ttokens.WriteByte(' ')\n+\t\t\t\t\t\tif !(block == \"exclude\" || block == \"\" && strings.HasPrefix(strings.TrimSpace(line), \"exclude\")) {\n+\t\t\t\t\t\t\ttokens.WriteByte(' ')\n+\t\t\t\t\t\t}\n \t\t\t\t\t\tquote = 0\n \t\t\t\t\t}\n \t\t\t\t} else if c == '\"' || c == '`' {\n"
+        }
+      }
+    },
+    {
+      "name": "miss tools",
+      "scenario": "Double-quoted paths in single-line directives",
+      "step": "Then doctor-gomod-quoted-path-adjacent-version: doctor exits 1 and the Go module paths section is exactly:",
+      "files": {
+        "paths.go": {
+          "patch": "--- a/paths.go\n+++ b/paths.go\n@@ -120,7 +120,9 @@\n \t\t\t\t\t} else if c == '\\\\' && quote == '\"' {\n \t\t\t\t\t\tescaped = true\n \t\t\t\t\t} else if c == quote {\n-\t\t\t\t\t\ttokens.WriteByte(' ')\n+\t\t\t\t\t\tif !(block == \"tool\" || block == \"\" && strings.HasPrefix(strings.TrimSpace(line), \"tool\")) {\n+\t\t\t\t\t\t\ttokens.WriteByte(' ')\n+\t\t\t\t\t\t}\n \t\t\t\t\t\tquote = 0\n \t\t\t\t\t}\n \t\t\t\t} else if c == '\"' || c == '`' {\n"
+        }
+      }
+    }
+  ]
+}

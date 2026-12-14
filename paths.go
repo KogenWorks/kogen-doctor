@@ -121,6 +121,7 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 						escaped = true
 					} else if c == quote {
 						quote = 0
+						tokens.WriteByte(' ')
 					}
 				} else if c == '"' || c == '`' {
 					if block == "" {

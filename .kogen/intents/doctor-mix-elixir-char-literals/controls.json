@@ -1,0 +1,84 @@
+{
+  "correct": {
+    "files": {
+      "checks.go": {
+        "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -49,6 +49,19 @@\n \t\t\t\t}\n \t\t\t\tcontinue\n \t\t\t}\n+\t\t\tif c == '?' && (i == 0 || !previousElixirNameRune(line[:i])) {\n+\t\t\t\tj := i + 1\n+\t\t\t\tif j < len(line) && line[j] == '\\\\' {\n+\t\t\t\t\tj++\n+\t\t\t\t}\n+\t\t\t\tif j < len(line) {\n+\t\t\t\t\tswitch line[j] {\n+\t\t\t\t\tcase '\"', '\\'', '#':\n+\t\t\t\t\t\ti = j\n+\t\t\t\t\t\tcontinue\n+\t\t\t\t\t}\n+\t\t\t\t}\n+\t\t\t}\n \t\t\tif c == '#' {\n \t\t\t\tbreak\n \t\t\t}\n@@ -64,7 +77,7 @@\n \t\t\tif strings.HasPrefix(line[i:], atom) && (i == 0 || line[i-1] != ':') {\n \t\t\t\trest := line[i+len(atom):]\n \t\t\t\tr, _ := utf8.DecodeRuneInString(rest)\n-\t\t\t\tif len(rest) == 0 || !(unicode.In(r, unicode.L, unicode.Nl, unicode.Mn, unicode.Mc, unicode.Nd, unicode.Pc) || r == '@' || r == '?' || r == '!') {\n+\t\t\t\tif len(rest) == 0 || !elixirNameRune(r) {\n \t\t\t\t\treturn append(declared, check{Name: \"credo\", Run: \"mix credo --strict --format oneline\"})\n \t\t\t\t}\n \t\t\t}\n@@ -72,6 +85,15 @@\n \t}\n \treturn declared\n }\n+func previousElixirNameRune(prefix string) bool {\n+\tr, _ := utf8.DecodeLastRuneInString(prefix)\n+\treturn elixirNameRune(r)\n+}\n+\n+func elixirNameRune(r rune) bool {\n+\treturn unicode.In(r, unicode.L, unicode.Nl, unicode.Mn, unicode.Mc, unicode.Nd, unicode.Pc) || r == '@' || r == '?' || r == '!'\n+}\n+\n func runCheck(ctx context.Context, repo string, c check) checkResult {\n \tcmd := exec.CommandContext(ctx, \"sh\", \"-c\", c.Run)\n \tcmd.Dir = repo\n"
+      },
+      "checks_test.go": {
+        "patch": "--- a/checks_test.go\n+++ b/checks_test.go\n@@ -236,6 +236,17 @@\n \t\t{name: \"other dependency\", mix: `[{:credo, \"~> 1.7\"}]`, declared: base, want: base},\n \t\t{name: \"name without colon\", mix: \"# kogen_credo is not used\", declared: base, want: base},\n \t\t{name: \"dependency\", mix: `[{:kogen_credo, \"~> 0.1\"}]`, declared: base, want: append(append([]check{}, base...), credo)},\n+\t\t{name: \"double quote character\", mix: `defp quote_char, do: ?\"\n+defp deps, do: [{:kogen_credo, \"~> 0.1\", only: [:dev, :test]}]`, declared: base, want: []check{base[0], credo}},\n+\t\t{name: \"single quote character\", mix: `defp quote_char, do: ?'\n+defp deps, do: [{:kogen_credo, \"~> 0.1\", only: [:dev, :test]}]`, declared: base, want: []check{base[0], credo}},\n+\t\t{name: \"hash character on earlier line\", mix: `defp hash_char, do: ?#\n+defp deps, do: [{:kogen_credo, \"~> 0.1\", only: [:dev, :test]}]`, declared: base, want: []check{base[0], credo}},\n+\t\t{name: \"hash character on same line\", mix: `defp hash_char, do: ?#; defp deps, do: [{:kogen_credo, \"~> 0.1\", only: [:dev, :test]}]`, declared: base, want: []check{base[0], credo}},\n+\t\t{name: \"escaped double quote character\", mix: `defp quote_char, do: ?\\\"\n+defp deps, do: [{:kogen_credo, \"~> 0.1\", only: [:dev, :test]}]`, declared: base, want: []check{base[0], credo}},\n+\t\t{name: \"escaped single quote character\", mix: `defp quote_char, do: ?\\'\n+defp deps, do: [{:kogen_credo, \"~> 0.1\", only: [:dev, :test]}]`, declared: base, want: []check{base[0], credo}},\n \t\t{name: \"full-line comment\", mix: `# {:kogen_credo, \"~> 0.1\"}`, declared: base, want: base},\n \t\t{name: \"inline comment\", mix: `defp deps, do: [] # {:kogen_credo, \"~> 0.1\"}`, declared: base, want: base},\n \t\t{name: \"dependency before inline comment\", mix: \"# unrelated\\n[{:kogen_credo, \\\"~> 0.1\\\"}] # active\", declared: base, want: append(append([]check{}, base...), credo)},\n"
+      }
+    }
+  },
+  "wrong": [
+    {
+      "name": "raw double quote still opens a string",
+      "scenario": "Double quote character before the dependency",
+      "step": "Then doctor-mix-elixir-char-literals: the completed checks and Mix calls are in this order:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -57,6 +57,9 @@\n \t\t\t\tif j < len(line) {\n \t\t\t\t\tswitch line[j] {\n \t\t\t\t\tcase '\"', '\\'', '#':\n+\t\t\t\t\t\tif line[j] == '\"' && j == i+1 {\n+\t\t\t\t\t\t\tbreak\n+\t\t\t\t\t\t}\n \t\t\t\t\t\ti = j\n \t\t\t\t\t\tcontinue\n \t\t\t\t\t}\n"
+        }
+      }
+    },
+    {
+      "name": "raw single quote still opens a string",
+      "scenario": "Single quote character before the dependency",
+      "step": "Then doctor-mix-elixir-char-literals: the completed checks and Mix calls are in this order:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -57,6 +57,9 @@\n \t\t\t\tif j < len(line) {\n \t\t\t\t\tswitch line[j] {\n \t\t\t\t\tcase '\"', '\\'', '#':\n+\t\t\t\t\t\tif line[j] == '\\'' && j == i+1 {\n+\t\t\t\t\t\t\tbreak\n+\t\t\t\t\t\t}\n \t\t\t\t\t\ti = j\n \t\t\t\t\t\tcontinue\n \t\t\t\t\t}\n"
+        }
+      }
+    },
+    {
+      "name": "escaped double quote still opens a string",
+      "scenario": "Escaped double quote character before the dependency",
+      "step": "Then doctor-mix-elixir-char-literals: the completed checks and Mix calls are in this order:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -57,6 +57,9 @@\n \t\t\t\tif j < len(line) {\n \t\t\t\t\tswitch line[j] {\n \t\t\t\t\tcase '\"', '\\'', '#':\n+\t\t\t\t\t\tif line[j] == '\"' && j > i+1 {\n+\t\t\t\t\t\t\tbreak\n+\t\t\t\t\t\t}\n \t\t\t\t\t\ti = j\n \t\t\t\t\t\tcontinue\n \t\t\t\t\t}\n"
+        }
+      }
+    },
+    {
+      "name": "escaped single quote still opens a string",
+      "scenario": "Escaped single quote character before the dependency",
+      "step": "Then doctor-mix-elixir-char-literals: the completed checks and Mix calls are in this order:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -57,6 +57,9 @@\n \t\t\t\tif j < len(line) {\n \t\t\t\t\tswitch line[j] {\n \t\t\t\t\tcase '\"', '\\'', '#':\n+\t\t\t\t\t\tif line[j] == '\\'' && j > i+1 {\n+\t\t\t\t\t\t\tbreak\n+\t\t\t\t\t\t}\n \t\t\t\t\t\ti = j\n \t\t\t\t\t\tcontinue\n \t\t\t\t\t}\n"
+        }
+      }
+    },
+    {
+      "name": "hash character starts a comment on its own line and hides later code",
+      "scenario": "Hash character on an earlier line",
+      "step": "Then doctor-mix-elixir-char-literals: the completed checks and Mix calls are in this order:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -57,6 +57,9 @@\n \t\t\t\tif j < len(line) {\n \t\t\t\t\tswitch line[j] {\n \t\t\t\t\tcase '\"', '\\'', '#':\n+\t\t\t\t\t\tif line[j] == '#' && j+1 == len(line) {\n+\t\t\t\t\t\t\tquote = \"#\"\n+\t\t\t\t\t\t}\n \t\t\t\t\t\ti = j\n \t\t\t\t\t\tcontinue\n \t\t\t\t\t}\n"
+        }
+      }
+    },
+    {
+      "name": "hash character starts a comment and hides code on the same line",
+      "scenario": "Hash character on the same line as the dependency",
+      "step": "Then doctor-mix-elixir-char-literals: the completed checks and Mix calls are in this order:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -56,7 +56,7 @@\n \t\t\t\t}\n \t\t\t\tif j < len(line) {\n \t\t\t\t\tswitch line[j] {\n-\t\t\t\t\tcase '\"', '\\'', '#':\n+\t\t\t\t\tcase '\"', '\\'':\n \t\t\t\t\t\ti = j\n \t\t\t\t\t\tcontinue\n \t\t\t\t\t}\n"
+        }
+      }
+    },
+    {
+      "name": "Credo is appended without the strict flag",
+      "scenario": "Double quote character before the dependency",
+      "step": "Then doctor-mix-elixir-char-literals: the completed checks and Mix calls are in this order:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -78,7 +78,7 @@\n \t\t\t\trest := line[i+len(atom):]\n \t\t\t\tr, _ := utf8.DecodeRuneInString(rest)\n \t\t\t\tif len(rest) == 0 || !elixirNameRune(r) {\n-\t\t\t\t\treturn append(declared, check{Name: \"credo\", Run: \"mix credo --strict --format oneline\"})\n+\t\t\t\t\treturn append(declared, check{Name: \"credo\", Run: \"mix credo --format oneline\"})\n \t\t\t\t}\n \t\t\t}\n \t\t}\n"
+        }
+      }
+    }
+  ]
+}

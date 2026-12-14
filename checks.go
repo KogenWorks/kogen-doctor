@@ -49,6 +49,16 @@ func checksForRepo(repo string, declared []check) []check {
 				}
 				continue
 			}
+			if c == '?' && (i == 0 || !elixirNameRuneBefore(line[:i])) && i+1 < len(line) {
+				if line[i+1] == '"' || line[i+1] == '\'' || line[i+1] == '#' {
+					i++
+					continue
+				}
+				if line[i+1] == '\\' && i+2 < len(line) && (line[i+2] == '"' || line[i+2] == '\'' || line[i+2] == '#') {
+					i += 2
+					continue
+				}
+			}
 			if c == '#' {
 				break
 			}
@@ -64,7 +74,7 @@ func checksForRepo(repo string, declared []check) []check {
 			if strings.HasPrefix(line[i:], atom) && (i == 0 || line[i-1] != ':') {
 				rest := line[i+len(atom):]
 				r, _ := utf8.DecodeRuneInString(rest)
-				if len(rest) == 0 || !(unicode.In(r, unicode.L, unicode.Nl, unicode.Mn, unicode.Mc, unicode.Nd, unicode.Pc) || r == '@' || r == '?' || r == '!') {
+				if len(rest) == 0 || !elixirNameRune(r) {
 					return append(declared, check{Name: "credo", Run: "mix credo --strict --format oneline"})
 				}
 			}
@@ -72,6 +82,15 @@ func checksForRepo(repo string, declared []check) []check {
 	}
 	return declared
 }
+func elixirNameRuneBefore(s string) bool {
+	r, _ := utf8.DecodeLastRuneInString(s)
+	return elixirNameRune(r)
+}
+
+func elixirNameRune(r rune) bool {
+	return unicode.In(r, unicode.L, unicode.Nl, unicode.Mn, unicode.Mc, unicode.Nd, unicode.Pc) || r == '@' || r == '?' || r == '!'
+}
+
 func runCheck(ctx context.Context, repo string, c check) checkResult {
 	cmd := exec.CommandContext(ctx, "sh", "-c", c.Run)
 	cmd.Dir = repo

@@ -17,11 +17,12 @@ Write one line per violating scenario, in this form:
 Return an empty violations array if there are none.`
 
 type principlesReview struct {
-	Skipped    string
-	Problem    string
-	Model      string
-	Features   int
-	Violations []string
+	Skipped     string
+	Problem     string
+	ModelFailed bool
+	Model       string
+	Features    int
+	Violations  []string
 }
 type featureFile struct {
 	Path string
@@ -48,7 +49,6 @@ func findFeatures(repo string, scope reviewScope) ([]featureFile, error) {
 	sort.Slice(features, func(i, j int) bool { return features[i].Path < features[j].Path })
 	return features, err
 }
-
 func reviewPrinciples(repo string, scope reviewScope) principlesReview {
 	var review principlesReview
 	readmePath := filepath.Join(repo, "README.md")
@@ -91,10 +91,10 @@ func reviewPrinciples(repo string, scope reviewScope) principlesReview {
 	review.Model, review.Violations, err = modelReview(context.Background(), repo, reviewInstructions, input.String())
 	if err != nil {
 		review.Problem = err.Error()
+		review.ModelFailed = true
 	}
 	return review
 }
-
 func renderReview(b *strings.Builder, review principlesReview) {
 	b.WriteString("## Room principles review\n\n")
 	switch {

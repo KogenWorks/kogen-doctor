@@ -23,7 +23,7 @@ func writeFiles(t *testing.T, repo string, files map[string]string) {
 func TestReviewPrinciplesFailures(t *testing.T) {
 	repo := project(t, "commands:\n  checks:\n    - name: ok\n      run: 'true'\n")
 	writeFiles(t, repo, map[string]string{"README.md": "principles", "a.feature": "Feature: A"})
-	for _, models := range []string{"", "models:\n  shape: {executor: claude-code, model: claude-sonnet-5-5, effort: high}\n", "models:\n  review: {provider: chatgpt, model: gpt-6.1-terra, effort: high}\n"} {
+	for _, models := range []string{"", "models:\n  shape: {executor: claude-code, model: claude-sonnet-5-5, effort: high}\n", "models:\n  review: {executor: not-supported, model: unused, effort: high}\n"} {
 		if models != "" {
 			writeFiles(t, repo, map[string]string{".kogen/models.yaml": models})
 		}
@@ -45,7 +45,6 @@ func TestReviewPrinciplesSkipped(t *testing.T) {
 		})
 	}
 }
-
 func TestFindFeaturesSymlinkRoot(t *testing.T) {
 	repo := t.TempDir()
 	writeFiles(t, repo, map[string]string{"pkg/a.feature": "A", ".kogen/local/private.feature": "secret", ".kogen/public.feature": "B"})
@@ -73,7 +72,6 @@ func TestFindFeaturesSymlinkRoot(t *testing.T) {
 		})
 	}
 }
-
 func TestReviewPrinciplesDoesNotFollowReadmeSymlink(t *testing.T) {
 	for _, rootKind := range []string{"physical", "symlink"} {
 		t.Run(rootKind, func(t *testing.T) {

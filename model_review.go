@@ -4,14 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
-
 	coordinator "github.com/KogenAI/kogen-coordinator/project"
 	"github.com/KogenAI/kogen-executor/executor"
+	"github.com/KogenAI/kogen-executor/executor/antigravity"
 	"github.com/KogenAI/kogen-executor/executor/claudecode"
+	"github.com/KogenAI/kogen-loop/loop"
 	"github.com/KogenAI/kogen-loop/provider"
+	"github.com/KogenAI/kogen-loop/sys"
 	"gopkg.in/yaml.v3"
+	"os"
+	"path/filepath"
+	"strings"
 )
 
 func reviewRole(repo string) (coordinator.Role, error) {
@@ -39,7 +42,7 @@ func reviewRole(repo string) (coordinator.Role, error) {
 		}
 	}
 	if !found {
-		return coordinator.Role{}, fmt.Errorf("missing review role")
+		return coordinator.Role{}, fmt.Errorf("missing review role: configure models.review in .kogen/models.yaml or .kogen/local/models.yaml")
 	}
 	root := repo
 	if team == nil {
@@ -62,55 +65,94 @@ func reviewRole(repo string) (coordinator.Role, error) {
 	}
 	cfg, err := coordinator.LoadModels(root)
 	if err != nil {
-		return coordinator.Role{}, err
+		return coordinator.Role{}, fmt.Errorf("review role executor or lineup invalid: %w", err)
 	}
 	role := cfg.Roles["review"]
-	if role.Executor != "claude-code" {
-		return role, fmt.Errorf("review role requires executor: claude-code")
+	switch role.Executor {
+	case "claude-code", "antigravity":
+	case "", "native":
+		if role.Provider != "chatgpt" && role.Provider != "supergrok" {
+			return role, fmt.Errorf("review role has unsupported provider %s", role.Provider)
+		}
+		if role.BaseURL != "" {
+			return role, fmt.Errorf("review role has unsupported base URL")
+		}
+	default:
+		return role, fmt.Errorf("review role has unsupported executor %s", role.Executor)
+	}
+	if strings.TrimSpace(role.Model) == "" || strings.TrimSpace(role.Effort) == "" {
+		return role, fmt.Errorf("review role must specify model and effort in models.review")
 	}
 	return role, nil
 }
+
+const reviewSchema = `{"type":"object","properties":{"violations":{"type":"array","items":{"type":"string"}}},"required":["violations"],"additionalProperties":false}`
 
 func modelReview(ctx context.Context, repo, instructions, input string) (string, []string, error) {
 	role, err := reviewRole(repo)
 	if err != nil {
 		return role.Model, nil, err
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return role.Model, nil, err
-	}
-	binary, err := os.Executable()
-	if err != nil {
-		return role.Model, nil, err
-	}
-	dir, err := os.MkdirTemp("", "doctor-review-")
-	if err != nil {
-		return role.Model, nil, err
-	}
-	defer os.RemoveAll(dir)
-	root, err := filepath.Abs(repo)
-	if err != nil {
-		return role.Model, nil, err
-	}
-	token, _ := provider.ClaudeCodeToken(home)
-	adapter := claudecode.New(claudecode.Options{Home: home, HookCommand: []string{binary, claudecode.HookSubcommand}, Token: token})
-	session, err := adapter.Start(ctx, executor.Task{Role: executor.RoleReview, Root: root, Home: home, Dir: dir, Model: role.Model, Effort: role.Effort, Brief: executor.Brief{Stable: instructions, Dynamic: input}, Schema: json.RawMessage(`{"type":"object","properties":{"violations":{"type":"array","items":{"type":"string"}}},"required":["violations"],"additionalProperties":false}`)}, nil)
-	if err != nil {
-		return role.Model, nil, err
-	}
-	defer session.Close()
-	result, err := session.Round(ctx, executor.Input{})
-	if err != nil {
-		return role.Model, nil, err
+	var structured json.RawMessage
+	if role.Executor == "" || role.Executor == "native" {
+		var schema any
+		_ = json.Unmarshal([]byte(reviewSchema), &schema)
+		rd := loop.Round{Owner: "review", Role: provider.Role{Provider: role.Provider, Model: role.Model, Effort: role.Effort}, Instructions: instructions + " Submit your completed review using the finish tool.", Definitions: []any{map[string]any{"type": "function", "name": "finish", "description": "Submit the completed review", "parameters": schema}}, Terminal: []string{"finish"}}
+		result, e := loop.Run(ctx, rd, []any{map[string]any{"type": "message", "role": "user", "content": input}}, &loop.Direct{Session: sys.New()}, loop.Hooks{})
+		if e != nil {
+			return role.Model, nil, e
+		}
+		if result.Terminal == nil {
+			return role.Model, nil, fmt.Errorf("model review ended without a submission")
+		}
+		structured = json.RawMessage(result.Terminal.Arguments)
+	} else {
+		home, e := os.UserHomeDir()
+		if e != nil {
+			return role.Model, nil, e
+		}
+		dir, e := os.MkdirTemp("", "doctor-review-")
+		if e != nil {
+			return role.Model, nil, e
+		}
+		defer os.RemoveAll(dir)
+		root, e := filepath.Abs(repo)
+		if e != nil {
+			return role.Model, nil, e
+		}
+		var adapter executor.Executor
+		if role.Executor == "antigravity" {
+			root = dir
+			adapter = antigravity.NewReadOnly()
+		} else {
+			binary, e := os.Executable()
+			if e != nil {
+				return role.Model, nil, e
+			}
+			token, _ := provider.ClaudeCodeToken(home)
+			adapter = claudecode.New(claudecode.Options{Home: home, HookCommand: []string{binary, claudecode.HookSubcommand}, Token: token})
+		}
+		session, e := adapter.Start(ctx, executor.Task{Role: executor.RoleReview, Root: root, Home: home, Dir: dir, Model: role.Model, Effort: role.Effort, Brief: executor.Brief{Stable: instructions, Dynamic: input}, Schema: json.RawMessage(reviewSchema)}, nil)
+		if e != nil {
+			return role.Model, nil, e
+		}
+		defer session.Close()
+		result, e := session.Round(ctx, executor.Input{})
+		if e != nil {
+			return role.Model, nil, e
+		}
+		if result.Ending != executor.EndFinish {
+			return role.Model, nil, fmt.Errorf("model review did not finish")
+		}
+		if len(result.Structured) == 0 {
+			return role.Model, nil, fmt.Errorf("model review missing structured output")
+		}
+		structured = result.Structured
 	}
 	var output struct {
 		Violations *[]*string `json:"violations"`
 	}
-	if result.Ending != executor.EndFinish {
-		return role.Model, nil, fmt.Errorf("model review did not finish")
-	}
-	if err := json.Unmarshal(result.Structured, &output); err != nil {
+	if err := json.Unmarshal(structured, &output); err != nil {
 		return role.Model, nil, fmt.Errorf("unreadable model response: %w", err)
 	}
 	if output.Violations == nil {

@@ -18,15 +18,14 @@ func TestReviewRoleLocalOverride(t *testing.T) {
 			if !localOnly {
 				writeFiles(t, repo, map[string]string{".kogen/models.yaml": "models:\n  review: {executor: claude-code, model: claude-sonnet-5-5, effort: high}\n"})
 			}
-			writeFiles(t, repo, map[string]string{".kogen/local/models.yaml": "models:\n  review: {executor: claude-code, model: claude-haiku-5-5, effort: low}\n"})
+			writeFiles(t, repo, map[string]string{".kogen/local/models.yaml": "models:\n  review: {executor: antigravity, model: gemini-3.1-pro, effort: low}\n"})
 			role, err := reviewRole(repo)
-			if err != nil || role.Model != "claude-haiku-5-5" || role.Effort != "low" {
+			if err != nil || role.Executor != "antigravity" || role.Model != "gemini-3.1-pro" || role.Effort != "low" {
 				t.Fatalf("role=%+v err=%v", role, err)
 			}
 		})
 	}
 }
-
 func TestExecutorReviewResults(t *testing.T) {
 	repo := t.TempDir()
 	writeFiles(t, repo, map[string]string{"README.md": "principles", "a.feature": "Feature: A", ".kogen/models.yaml": "models:\n  review: {executor: claude-code, model: claude-haiku-5-5, effort: low}\n"})
@@ -37,14 +36,8 @@ func TestExecutorReviewResults(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(bin), 0700); err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct {
-		name, result, problem string
-	}{
-		{"empty", `{"violations":[]}`, ""},
-		{"missing", `{}`, "missing violations"},
-		{"null item", `{"violations":[null]}`, "non-string violation"},
-		{"bad type", `{"violations":"bad"}`, "unreadable model response"},
-		{"session failure", "FAIL", "executor/"},
+	for _, tc := range []struct{ name, result, problem string }{
+		{"empty", `{"violations":[]}`, ""}, {"missing", `{}`, "missing violations"}, {"null item", `{"violations":[null]}`, "non-string violation"}, {"bad type", `{"violations":"bad"}`, "unreadable model response"}, {"session failure", "FAIL", "executor/"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			script := fmt.Sprintf(`#!/bin/sh
@@ -71,7 +64,6 @@ printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%%s"
 		})
 	}
 }
-
 func TestMissingRoleWhenReviewsCannotRun(t *testing.T) {
 	repo := project(t, "commands:\n  checks:\n    - name: ok\n      run: 'true'\n")
 	t.Setenv("PATH", t.TempDir())
@@ -81,7 +73,6 @@ func TestMissingRoleWhenReviewsCannotRun(t *testing.T) {
 		t.Fatalf("code=%d out=%s stderr=%s", code, out.String(), stderr.String())
 	}
 }
-
 func TestNativeReviewRoleDoesNotStartClaude(t *testing.T) {
 	repo := t.TempDir()
 	writeFiles(t, repo, map[string]string{"README.md": "principles", "a.feature": "Feature: A", ".kogen/models.yaml": "models:\n  review: {provider: chatgpt, model: gpt-6.1-terra, effort: high}\n"})
@@ -96,10 +87,46 @@ func TestNativeReviewRoleDoesNotStartClaude(t *testing.T) {
 		t.Fatal(err)
 	}
 	review := reviewPrinciples(repo, nil)
-	if !strings.Contains(review.Problem, "review role") {
-		t.Fatalf("%+v", review)
+	if review.Problem == "" {
+		t.Fatalf("got clean review without login: %+v", review)
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
 		t.Fatalf("Claude was started: %v", err)
+	}
+}
+
+func TestReviewRoleRequiresModelAndEffort(t *testing.T) {
+	for _, tc := range []struct{ name, fields string }{
+		{"empty model", "model: '', effort: medium"},
+		{"empty effort", "model: fixture, effort: ''"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := t.TempDir()
+			writeFiles(t, repo, map[string]string{".kogen/models.yaml": "models:\n  review: {provider: chatgpt, " + tc.fields + "}\n"})
+			_, err := reviewRole(repo)
+			if err == nil || !strings.Contains(err.Error(), "model and effort") {
+				t.Fatalf("review role error: %v", err)
+			}
+		})
+	}
+}
+
+func TestAntigravityReviewUsesIsolatedWorkingDirectory(t *testing.T) {
+	repo := t.TempDir()
+	writeFiles(t, repo, map[string]string{"README.md": "principles", "a.feature": "Feature: A", ".kogen/models.yaml": "models:\n  review: {executor: antigravity, model: fixture, effort: low}\n", "outside.go": "private"})
+	bin := t.TempDir()
+	script := `#!/bin/sh
+if [ -e outside.go ] || [ -e .kogen/models.yaml ]; then exit 1; fi
+cat >/dev/null
+printf '%s\n' '{"event":"result","result":{"status":"SUCCESS","conversation_id":"fixture","structured_output":{"violations":[]}}}'
+`
+	writeFiles(t, bin, map[string]string{"agy": script})
+	if err := os.Chmod(filepath.Join(bin, "agy"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	r := reviewPrinciples(repo, nil)
+	if r.Problem != "" || r.Skipped != "" {
+		t.Fatalf("review: %+v", r)
 	}
 }

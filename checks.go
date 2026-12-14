@@ -158,11 +158,9 @@ func elixirNameRuneBefore(s string) bool {
 	r, _ := utf8.DecodeLastRuneInString(s)
 	return elixirNameRune(r)
 }
-
 func elixirNameRune(r rune) bool {
 	return unicode.In(r, unicode.L, unicode.Nl, unicode.Mn, unicode.Mc, unicode.Nd, unicode.Pc) || r == '@' || r == '?' || r == '!'
 }
-
 func runCheck(ctx context.Context, repo string, c check) checkResult {
 	cmd := exec.CommandContext(ctx, "sh", "-c", c.Run)
 	cmd.Dir = repo
@@ -277,9 +275,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	review := reviewPrinciples(repo, scope)
 	canon := reviewCanon(repo, scope)
+	roleProblem := false
 	if review.Skipped != "" && canon.Problem != "" {
-		if _, roleErr := reviewRole(repo); roleErr != nil && canon.Problem != roleErr.Error() {
-			canon.Problem += "; " + roleErr.Error()
+		if _, roleErr := reviewRole(repo); roleErr != nil {
+			roleProblem = true
+			if canon.Problem != roleErr.Error() {
+				canon.Problem += "; " + roleErr.Error()
+			}
 		}
 	}
 	report := renderReport(repo, start, results, &review, canon)
@@ -295,7 +297,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(1, err.Error())
 	}
-	if len(findings) > 0 || strings.Contains(review.Problem, "missing review role") || strings.Contains(canon.Problem, "missing review role") || strings.Contains(review.Problem, "review role requires") || strings.Contains(canon.Problem, "review role requires") {
+	if len(findings) > 0 || review.ModelFailed || canon.ModelFailed || roleProblem {
 		return 1
 	}
 	return 0

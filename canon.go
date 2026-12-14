@@ -16,6 +16,7 @@ type canonReview struct {
 	Checks       []string
 	CheckProblem string
 	Problem      string
+	ModelFailed  bool
 	Violations   []string
 }
 
@@ -58,10 +59,10 @@ func reviewCanon(repo string, scope reviewScope) canonReview {
 	_, review.Violations, err = modelReview(context.Background(), repo, "Review the repository source against the canon rules. Report each violation with its rule ID and source file and line. Do not report compliant code. Return an empty violations array if there are none.", input.String())
 	if err != nil {
 		review.Problem = err.Error()
+		review.ModelFailed = true
 	}
 	return review
 }
-
 func writeCanonSources(input *strings.Builder, repo string, scope reviewScope) error {
 	return walkReviewFiles(repo, func(root, path string) error {
 		if filepath.Ext(path) == ".md" || filepath.Ext(path) == ".feature" || !scope.includes(root, path) {
@@ -82,7 +83,6 @@ func writeCanonSources(input *strings.Builder, repo string, scope reviewScope) e
 		return nil
 	})
 }
-
 func renderCanon(b *strings.Builder, review canonReview) {
 	b.WriteString("## Canon review\n\n")
 	if review.CheckProblem != "" {

@@ -87,55 +87,24 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 		if err != nil {
 			continue
 		}
-		for _, line := range strings.Split(string(data), "\n") {
-			var quote byte
-			escaped := false
-			for i := 0; i < len(line); i++ {
-				c := line[i]
-				if quote != 0 {
-					if escaped {
-						escaped = false
-					} else if c == '\\' && quote == '"' {
-						escaped = true
-					} else if c == quote {
-						quote = 0
-					}
-				} else if c == '"' || c == '`' {
-					quote = c
-				} else if c == '/' && i+1 < len(line) && line[i+1] == '/' {
-					line = line[:i]
-					break
-				}
-			}
-			fields := strings.Fields(line)
-			if len(fields) < 2 || fields[0] != "module" {
-				continue
-			}
-			path := fields[1]
-			if unquoted, err := strconv.Unquote(path); err == nil {
-				path = unquoted
-			}
+		path := modulePath(string(data))
+		if path != "" {
 			name := filepath.Base(filepath.Dir(file))
 			if file == filepath.Join(repo, "go.mod") {
 				name = filepath.Base(filepath.Clean(repo))
 			}
-			if found, old := canonPath(path); found {
-				if old {
-					add(file, path)
-					break
-				}
-				if _, ok := componentPaths[name]; !ok || name == "kogen-canon" {
-					break
-				}
-			}
-			if current, ok := componentPaths[name]; ok {
-				if path != current && !strings.HasPrefix(path, current+"/") {
-					add(file, path)
-				}
-			} else if oldImport(path) {
+			found, old := canonPath(path)
+			if found && old {
 				add(file, path)
+			} else if !found || (name != "kogen-canon" && componentPaths[name] != "") {
+				if current, ok := componentPaths[name]; ok {
+					if path != current && !strings.HasPrefix(path, current+"/") {
+						add(file, path)
+					}
+				} else if oldImport(path) {
+					add(file, path)
+				}
 			}
-			break
 		}
 		block := ""
 		for _, line := range strings.Split(string(data), "\n") {

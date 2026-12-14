@@ -231,6 +231,17 @@ func TestChecksForRepo(t *testing.T) {
 		unreadable, empty bool
 		declared, want    []check
 	}{
+		{name: "parenthesized sigil", mix: `~s(:kogen_credo)`, declared: base, want: base},
+		{name: "bracketed raw sigil", mix: `~S[:kogen_credo]`, declared: base, want: base},
+		{name: "uppercase sigil name", mix: `~FOO(:kogen_credo)`, declared: base, want: base},
+		{name: "uppercase name raw closer", mix: `~FOO(a\); :kogen_credo`, declared: base, want: []check{base[0], credo}},
+		{name: "word list sigil", mix: `~w(:kogen_credo)`, declared: base, want: base},
+		{name: "slash sigil", mix: `~s/:kogen_credo/`, declared: base, want: base},
+		{name: "quoted raw sigil", mix: `~S":kogen_credo"`, declared: base, want: base},
+		{name: "escaped sigil closer", mix: `~s(a\) :kogen_credo)`, declared: base, want: base},
+		{name: "raw sigil closer", mix: `~S(a\); defp deps, do: [{:kogen_credo, "~> 0.1"}]`, declared: base, want: []check{base[0], credo}},
+		{name: "dependency after sigil", mix: `~s(# "literal"); defp deps, do: [{:kogen_credo, "~> 0.1"}]`, declared: base, want: []check{base[0], credo}},
+		{name: "sigil heredoc", mix: "~s\"\"\"\n# \" :kogen_credo\n\"\"\"; :kogen_credo", declared: base, want: []check{base[0], credo}},
 		{name: "missing", declared: base, want: base},
 		{name: "empty file", empty: true, declared: []check{base[0], {Name: "second", Run: "true"}}, want: []check{base[0], {Name: "second", Run: "true"}}},
 		{name: "other dependency", mix: `[{:credo, "~> 1.7"}]`, declared: base, want: base},

@@ -37,9 +37,20 @@ func checksForRepo(repo string, declared []check) []check {
 		return declared
 	}
 	var quote string
+	var sigil string
+	var raw bool
 	for _, line := range strings.Split(string(data), "\n") {
 		for i := 0; i < len(line); i++ {
 			c := line[i]
+			if sigil != "" {
+				if c == '\\' && !raw {
+					i++
+				} else if strings.HasPrefix(line[i:], sigil) {
+					i += len(sigil) - 1
+					sigil = ""
+				}
+				continue
+			}
 			if quote != "" {
 				if c == '\\' {
 					i++
@@ -61,6 +72,29 @@ func checksForRepo(repo string, declared []check) []check {
 			}
 			if c == '#' {
 				break
+			}
+			if c == '~' && i+2 < len(line) && ((line[i+1] >= 'a' && line[i+1] <= 'z') || (line[i+1] >= 'A' && line[i+1] <= 'Z')) {
+				j := i + 2
+				if line[i+1] >= 'A' && line[i+1] <= 'Z' {
+					for j < len(line) && line[j] >= 'A' && line[j] <= 'Z' {
+						j++
+					}
+				}
+				if j == len(line) {
+					continue
+				}
+				open := line[j]
+				closers := map[byte]byte{'(': ')', '[': ']', '{': '}', '<': '>', '/': '/', '|': '|', '"': '"', '\'': '\''}
+				if close, ok := closers[open]; ok {
+					raw = line[i+1] >= 'A' && line[i+1] <= 'Z'
+					sigil = string(close)
+					i = j
+					if (open == '"' || open == '\'') && strings.HasPrefix(line[i:], strings.Repeat(string(open), 3)) {
+						sigil = strings.Repeat(string(close), 3)
+						i += 2
+					}
+					continue
+				}
 			}
 			if c == '"' || c == '\'' {
 				quote = line[i : i+1]

@@ -1,0 +1,81 @@
+{
+  "correct": {
+    "files": {
+      "checks.go": {
+        "patch": "diff --git a/checks.go b/checks.go\n--- a/checks.go\n+++ b/checks.go\n@@ -37,11 +37,12 @@\n \t\treturn declared\n \t}\n \tvar quote string\n+\tvar escapes bool\n \tfor _, line := range strings.Split(string(data), \"\\n\") {\n \t\tfor i := 0; i < len(line); i++ {\n \t\t\tc := line[i]\n \t\t\tif quote != \"\" {\n-\t\t\t\tif c == '\\\\' {\n+\t\t\t\tif escapes && c == '\\\\' {\n \t\t\t\t\ti++\n \t\t\t\t} else if strings.HasPrefix(line[i:], quote) {\n \t\t\t\t\ti += len(quote) - 1\n@@ -53,12 +54,39 @@\n \t\t\t\tbreak\n \t\t\t}\n \t\t\tif c == '\"' || c == '\\'' {\n+\t\t\t\tescapes = true\n \t\t\t\tquote = line[i : i+1]\n \t\t\t\tif strings.HasPrefix(line[i:], strings.Repeat(quote, 3)) {\n \t\t\t\t\tquote = strings.Repeat(quote, 3)\n \t\t\t\t\ti += 2\n \t\t\t\t}\n \t\t\t\tcontinue\n+\t\t\t}\n+\t\t\tif c == '~' && i+2 < len(line) {\n+\t\t\t\tname := line[i+1]\n+\t\t\t\tj := i + 2\n+\t\t\t\tlower := 'a' <= name && name <= 'z'\n+\t\t\t\tif 'A' <= name && name <= 'Z' {\n+\t\t\t\t\tfor j < len(line) && 'A' <= line[j] && line[j] <= 'Z' {\n+\t\t\t\t\t\tj++\n+\t\t\t\t\t}\n+\t\t\t\t} else if !lower {\n+\t\t\t\t\tcontinue\n+\t\t\t\t}\n+\t\t\t\tif j < len(line) {\n+\t\t\t\t\tconst open = `([{</|\"'`\n+\t\t\t\t\tconst close = `)]}>/|\"'`\n+\t\t\t\t\tif k := strings.IndexByte(open, line[j]); k >= 0 {\n+\t\t\t\t\t\tquote = close[k : k+1]\n+\t\t\t\t\t\tif (line[j] == '\"' || line[j] == '\\'') && strings.HasPrefix(line[j:], strings.Repeat(quote, 3)) {\n+\t\t\t\t\t\t\tquote = strings.Repeat(quote, 3)\n+\t\t\t\t\t\t\tj += 2\n+\t\t\t\t\t\t}\n+\t\t\t\t\t\tescapes = lower\n+\t\t\t\t\t\ti = j\n+\t\t\t\t\t\tcontinue\n+\t\t\t\t\t}\n+\t\t\t\t}\n \t\t\t}\n \t\t\tconst atom = \":kogen_credo\"\n \t\t\tif strings.HasPrefix(line[i:], atom) && (i == 0 || line[i-1] != ':') {\n"
+      }
+    }
+  },
+  "wrong": [
+    {
+      "name": "Treat parentheses as ordinary code",
+      "scenario": "Ignore a parenthesized string sigil",
+      "step": "Then doctor-mix-ignore-credo-sigils: the ordered successful checks and Mix calls are:",
+      "files": {
+        "checks.go": {
+          "patch": "diff --git a/checks.go b/checks.go\n--- a/checks.go\n+++ b/checks.go\n@@ -76,7 +76,7 @@\n \t\t\t\tif j < len(line) {\n \t\t\t\t\tconst open = `([{</|\"'`\n \t\t\t\t\tconst close = `)]}>/|\"'`\n-\t\t\t\t\tif k := strings.IndexByte(open, line[j]); k >= 0 {\n+\t\t\t\t\tif k := strings.IndexByte(open, line[j]); k >= 0 && line[j] != '(' {\n \t\t\t\t\t\tquote = close[k : k+1]\n \t\t\t\t\t\tif (line[j] == '\"' || line[j] == '\\'') && strings.HasPrefix(line[j:], strings.Repeat(quote, 3)) {\n \t\t\t\t\t\t\tquote = strings.Repeat(quote, 3)\n"
+        }
+      }
+    },
+    {
+      "name": "Treat brackets as ordinary code",
+      "scenario": "Ignore a bracketed raw sigil",
+      "step": "Then doctor-mix-ignore-credo-sigils: the ordered successful checks and Mix calls are:",
+      "files": {
+        "checks.go": {
+          "patch": "diff --git a/checks.go b/checks.go\n--- a/checks.go\n+++ b/checks.go\n@@ -76,7 +76,7 @@\n \t\t\t\tif j < len(line) {\n \t\t\t\t\tconst open = `([{</|\"'`\n \t\t\t\t\tconst close = `)]}>/|\"'`\n-\t\t\t\t\tif k := strings.IndexByte(open, line[j]); k >= 0 {\n+\t\t\t\t\tif k := strings.IndexByte(open, line[j]); k >= 0 && line[j] != '[' {\n \t\t\t\t\t\tquote = close[k : k+1]\n \t\t\t\t\t\tif (line[j] == '\"' || line[j] == '\\'') && strings.HasPrefix(line[j:], strings.Repeat(quote, 3)) {\n \t\t\t\t\t\t\tquote = strings.Repeat(quote, 3)\n"
+        }
+      }
+    },
+    {
+      "name": "Skip only string sigils",
+      "scenario": "Ignore a word list sigil",
+      "step": "Then doctor-mix-ignore-credo-sigils: the ordered successful checks and Mix calls are:",
+      "files": {
+        "checks.go": {
+          "patch": "diff --git a/checks.go b/checks.go\n--- a/checks.go\n+++ b/checks.go\n@@ -73,7 +73,7 @@\n \t\t\t\t} else if !lower {\n \t\t\t\t\tcontinue\n \t\t\t\t}\n-\t\t\t\tif j < len(line) {\n+\t\t\t\tif j < len(line) && (name == 's' || name == 'S') {\n \t\t\t\t\tconst open = `([{</|\"'`\n \t\t\t\t\tconst close = `)]}>/|\"'`\n \t\t\t\t\tif k := strings.IndexByte(open, line[j]); k >= 0 {\n"
+        }
+      }
+    },
+    {
+      "name": "Treat slashes as ordinary code",
+      "scenario": "Ignore a slash-delimited string sigil",
+      "step": "Then doctor-mix-ignore-credo-sigils: the ordered successful checks and Mix calls are:",
+      "files": {
+        "checks.go": {
+          "patch": "diff --git a/checks.go b/checks.go\n--- a/checks.go\n+++ b/checks.go\n@@ -76,7 +76,7 @@\n \t\t\t\tif j < len(line) {\n \t\t\t\t\tconst open = `([{</|\"'`\n \t\t\t\t\tconst close = `)]}>/|\"'`\n-\t\t\t\t\tif k := strings.IndexByte(open, line[j]); k >= 0 {\n+\t\t\t\t\tif k := strings.IndexByte(open, line[j]); k >= 0 && line[j] != '/' {\n \t\t\t\t\t\tquote = close[k : k+1]\n \t\t\t\t\t\tif (line[j] == '\"' || line[j] == '\\'') && strings.HasPrefix(line[j:], strings.Repeat(quote, 3)) {\n \t\t\t\t\t\t\tquote = strings.Repeat(quote, 3)\n"
+        }
+      }
+    },
+    {
+      "name": "Close a lowercase sigil at an escaped delimiter",
+      "scenario": "Ignore an atom after an escaped lowercase closer",
+      "step": "Then doctor-mix-ignore-credo-sigils: the ordered successful checks and Mix calls are:",
+      "files": {
+        "checks.go": {
+          "patch": "diff --git a/checks.go b/checks.go\n--- a/checks.go\n+++ b/checks.go\n@@ -82,7 +82,7 @@\n \t\t\t\t\t\t\tquote = strings.Repeat(quote, 3)\n \t\t\t\t\t\t\tj += 2\n \t\t\t\t\t\t}\n-\t\t\t\t\t\tescapes = lower\n+\t\t\t\t\t\tescapes = false\n \t\t\t\t\t\ti = j\n \t\t\t\t\t\tcontinue\n \t\t\t\t\t}\n"
+        }
+      }
+    },
+    {
+      "name": "Escape a raw sigil closer",
+      "scenario": "Detect the active dependency after a raw closer",
+      "step": "Then doctor-mix-ignore-credo-sigils: the ordered successful checks and Mix calls are:",
+      "files": {
+        "checks.go": {
+          "patch": "diff --git a/checks.go b/checks.go\n--- a/checks.go\n+++ b/checks.go\n@@ -82,7 +82,7 @@\n \t\t\t\t\t\t\tquote = strings.Repeat(quote, 3)\n \t\t\t\t\t\t\tj += 2\n \t\t\t\t\t\t}\n-\t\t\t\t\t\tescapes = lower\n+\t\t\t\t\t\tescapes = true\n \t\t\t\t\t\ti = j\n \t\t\t\t\t\tcontinue\n \t\t\t\t\t}\n"
+        }
+      }
+    },
+    {
+      "name": "Skip the rest of the line after an ordinary sigil starts",
+      "scenario": "Detect the active dependency after an ordinary sigil",
+      "step": "Then doctor-mix-ignore-credo-sigils: the ordered successful checks and Mix calls are:",
+      "files": {
+        "checks.go": {
+          "patch": "diff --git a/checks.go b/checks.go\n--- a/checks.go\n+++ b/checks.go\n@@ -84,6 +84,10 @@\n \t\t\t\t\t\t}\n \t\t\t\t\t\tescapes = lower\n \t\t\t\t\t\ti = j\n+\t\t\t\t\t\tif lower && line[j] == '(' {\n+\t\t\t\t\t\t\tquote = \"\"\n+\t\t\t\t\t\t\tbreak\n+\t\t\t\t\t\t}\n \t\t\t\t\t\tcontinue\n \t\t\t\t\t}\n \t\t\t\t}\n"
+        }
+      }
+    }
+  ]
+}

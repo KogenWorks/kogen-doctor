@@ -231,6 +231,17 @@ func TestChecksForRepo(t *testing.T) {
 		unreadable, empty bool
 		declared, want    []check
 	}{
+		{name: "reported interpolation", mix: `def note, do: "prefix #{":kogen_credo"}"`, declared: base, want: base},
+		{name: "nested interpolation", mix: `def note, do: "prefix #{inspect({:tag, "}"}) <> ":kogen_credo"} #{"inner #{":kogen_credo"}"}"`, declared: base, want: base},
+		{name: "interpolated heredoc", mix: "def note, do: \"\"\"\nprefix #{\"\"\"\n:kogen_credo\n\"\"\"}\nstill heredoc text :kogen_credo\n\"\"\"", declared: base, want: base},
+		{name: "interpolated sigil", mix: `def note, do: ~s(prefix #{") :kogen_credo"})`, declared: base, want: base},
+		{name: "unquoted after interpolation", mix: `def note, do: "prefix #{"# inner"}"; defp deps, do: [{:kogen_credo, []}]`, declared: base, want: []check{base[0], credo}},
+		{name: "double quoted after interpolation", mix: "def note, do: \"\"\"\nprefix #{\"\"\"\ninner\n\"\"\"}\nsuffix\n\"\"\"; defp deps, do: [{:\"kogen_credo\", []}]", declared: base, want: []check{base[0], credo}},
+		{name: "single quoted after interpolation", mix: `def note, do: ~s(prefix #{")"}); defp deps, do: [{:'kogen_credo', []}]`, declared: base, want: []check{base[0], credo}},
+		{name: "brace character in interpolation", mix: `"#{?}} :kogen_credo"`, declared: base, want: base},
+		{name: "opening brace character in interpolation", mix: `"#{?{}"; :kogen_credo`, declared: base, want: []check{base[0], credo}},
+		{name: "escaped brace character in interpolation", mix: `"#{?\}} :kogen_credo"`, declared: base, want: base},
+		{name: "nested charlist interpolation", mix: `"#{'#{"'"} :kogen_credo'}"`, declared: base, want: base},
 		{name: "parenthesized sigil", mix: `~s(:kogen_credo)`, declared: base, want: base},
 		{name: "bracketed raw sigil", mix: `~S[:kogen_credo]`, declared: base, want: base},
 		{name: "uppercase sigil name", mix: `~FOO(:kogen_credo)`, declared: base, want: base},

@@ -36,12 +36,23 @@ func checksForRepo(repo string, declared []check) []check {
 	if err != nil {
 		return declared
 	}
-	var quote string
-	var sigil string
+	var quote, sigil string
 	var raw bool
+	type interpolation struct {
+		quote, sigil string
+		raw          bool
+		depth        int
+	}
+	var stack []interpolation
 	for _, line := range strings.Split(string(data), "\n") {
 		for i := 0; i < len(line); i++ {
 			c := line[i]
+			if (sigil != "" && !raw || quote != "" && (quote[0] == '"' || len(stack) > 0)) && strings.HasPrefix(line[i:], "#{") {
+				stack = append(stack, interpolation{quote, sigil, raw, 1})
+				quote, sigil = "", ""
+				i++
+				continue
+			}
 			if sigil != "" {
 				if c == '\\' && (!raw || len(sigil) == 1) {
 					i++
@@ -61,6 +72,16 @@ func checksForRepo(repo string, declared []check) []check {
 				continue
 			}
 			if c == '?' && (i == 0 || !elixirNameRuneBefore(line[:i])) && i+1 < len(line) {
+				if len(stack) > 0 {
+					j := i + 1
+					if line[j] == '\\' && j+1 < len(line) {
+						j++
+					}
+					if line[j] == '{' || line[j] == '}' {
+						i = j
+						continue
+					}
+				}
 				if line[i+1] == '"' || line[i+1] == '\'' || line[i+1] == '#' || line[i+1] == '~' {
 					i++
 					continue
@@ -72,6 +93,20 @@ func checksForRepo(repo string, declared []check) []check {
 			}
 			if c == '#' {
 				break
+			}
+			if len(stack) > 0 {
+				top := &stack[len(stack)-1]
+				if c == '{' {
+					top.depth++
+				}
+				if c == '}' {
+					top.depth--
+					if top.depth == 0 {
+						quote, sigil, raw = top.quote, top.sigil, top.raw
+						stack = stack[:len(stack)-1]
+					}
+					continue
+				}
 			}
 			if c == '~' && i+2 < len(line) && ((line[i+1] >= 'a' && line[i+1] <= 'z') || (line[i+1] >= 'A' && line[i+1] <= 'Z')) {
 				j := i + 2
@@ -96,7 +131,7 @@ func checksForRepo(repo string, declared []check) []check {
 					continue
 				}
 			}
-			if c == ':' && (i == 0 || line[i-1] != ':') && (strings.HasPrefix(line[i:], `:"kogen_credo"`) || strings.HasPrefix(line[i:], `:'kogen_credo'`)) {
+			if len(stack) == 0 && c == ':' && (i == 0 || line[i-1] != ':') && (strings.HasPrefix(line[i:], `:"kogen_credo"`) || strings.HasPrefix(line[i:], `:'kogen_credo'`)) {
 				return append(declared, check{Name: "credo", Run: "mix credo --strict --format oneline"})
 			}
 			if c == '"' || c == '\'' {
@@ -108,7 +143,7 @@ func checksForRepo(repo string, declared []check) []check {
 				continue
 			}
 			const atom = ":kogen_credo"
-			if strings.HasPrefix(line[i:], atom) && (i == 0 || line[i-1] != ':') {
+			if len(stack) == 0 && strings.HasPrefix(line[i:], atom) && (i == 0 || line[i-1] != ':') {
 				rest := line[i+len(atom):]
 				r, _ := utf8.DecodeRuneInString(rest)
 				if len(rest) == 0 || !elixirNameRune(r) {

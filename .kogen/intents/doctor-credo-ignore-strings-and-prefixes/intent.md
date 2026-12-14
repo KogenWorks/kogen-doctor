@@ -1,0 +1,40 @@
+# Ignore quoted Credo mentions and longer atoms
+
+Slug: doctor-credo-ignore-strings-and-prefixes
+Model: not applicable — check selection has no persistent state or lifecycle.
+Acceptance:
+- .kogen/intents/doctor-credo-ignore-strings-and-prefixes/acceptance.feature
+- features/steps/doctor-credo-ignore-strings-and-prefixes__cli.js
+- features/steps/doctor-credo-ignore-strings-and-prefixes__observer/report.cjs
+
+Fix `checksForRepo(repo string, declared []check) []check` so only a whole, uncommented `:kogen_credo` atom outside string literals triggers the automatic check. Replace substring matching; keep all declared checks in their original order. Selection remains based on the contents of `mix.exs`, not on running the Elixir project. (evidence: checks.go; checks_test.go)
+
+## Decisions
+- `checksForRepo` does not add a `credo` check when `:kogen_credo` appears only inside a double-quoted or single-quoted string literal in `mix.exs`, or when it appears only as the prefix of a longer atom. (source: request)
+- Commented-out `# {:kogen_credo, ...}` lines continue to be ignored. An unquoted `#` starts a comment through the end of the line; a `#` in a quoted literal does not hide active code after that literal. (evidence: checks.go; checks_test.go) (source: request)
+- With an uncommented `:kogen_credo` dependency outside string literals and no already-declared `credo` check, append `{Name: "credo", Run: "mix credo --strict --format oneline"}` after the declared checks. An explicitly declared `credo` check keeps its command and position; do not add a duplicate. Missing or unreadable `mix.exs` still leaves declared checks unchanged. (evidence: checks.go; checks_test.go) (source: request)
+- Every model call in every Kogen component goes through kogen-executor and its subscription sign-ins. No component other than kogen-executor calls a model provider's API or reads a provider API key. Model review is unchanged. (source: request)
+- Reusable modules inside a codebase come before extracting a library. No library extraction is in scope. (source: request)
+- No AGENTS.md or GEMINI.md files. (source: request)
+- No hard limits on time, size or tries anywhere in Kogen; only soft targets. This fix introduces no limits. (source: request)
+- Doctor runs standalone, without the `kogen` command, and also as part of it. Neither entry point changes. (source: request)
+- No added code comments, fallbacks, options, or work beyond the requested outcomes. (source: request)
+
+## Source comparison
+- Addressed: the request's `go test -v -run TestReproCredoFalsePositive .` reproduction reports a spurious Credo check after `mix test`. The double-quoted and underscore-suffix scenarios preserve the two reproducing inputs verbatim; they require only `mix test`. The separate single-quoted and digit-suffix scenarios cover the other requested cases, including `:kogen_credo2`.
+- Addressed: “Active dependency still adds Credo” carries the exact requested name and command and preserves the order after `mix test`. “Commented-out dependency does not add Credo” preserves the full-line comment guarantee. “Declared Credo takes precedence” covers the request's existing-check condition. The scenarios invoke the standalone command documented in `README.md`; no model or orchestration changes are included.
+- Superseded: the `strings.Contains(line[:end], ":kogen_credo")` behavior in `checks.go` accepts both reported false positives; the `matching substring in string` case in `checks_test.go` currently expects the false positive. Replace that expectation, add the reported regressions, and retain the other selection coverage.
+- Addressed: Decisions carry all five supplied owner decisions and the request's exclusions. The scoped fix and Go regressions require no edit to the protected Intent, acceptance or project configuration during Build. No requested behavior is omitted.
+
+## Tests
+- Quoted mentions and longer atoms leave the ordered declared list unchanged: update the old string expectation and add the quoted and suffix regressions to `TestChecksForRepo` (evidence: checks_test.go) (unit)
+- Active exact atom appends Credo, comments are ignored and an explicit Credo check takes precedence: retain `TestChecksForRepo` coverage for those cases (evidence: checks_test.go) (existing)
+- Quoted and longer-atom mentions do not schedule or run Credo: the four negative CLI scenarios (regression)
+- The active dependency appends and runs the exact check; a commented-out dependency does not, and an explicit check is not duplicated: the active, comment and declared-Credo CLI scenarios (scenario)
+- Keep the configured checks green: `make check` (evidence: README.md; Makefile; scripts/check-commands.txt; .kogen/project.yaml) (existing)
+
+## Feasibility
+- Go 1.27.2, Node 24.21.0 and Cucumber 13.3.0 are available. The existing `TestChecksForRepo` passed, including the obsolete string expectation (exit 0, 17.4 s). `make check` passed format, build, vet and Go tests on the unchanged implementation (exit 0, 38.0 s).
+- The configured Node/Cucumber runner built the binary with `go build -o <fixture-bin>/kogen-doctor .` and ran it as `kogen-doctor <repo-dir>` for the active-dependency scenario on the unchanged implementation (exit 0, 38.3 s). The temporary repo has `mix.exs`, `.kogen/project.yaml` and a valid `.kogen/models.yaml`; it has no README or Gherkin files. Local `kogen-canon` returns no rules and invokes no model; local `mix` logs the received arguments and exits successfully. The observer compares ordered stdout check records (heading, `Command:` and `Exit code:`), the Mix log, exit status and stderr, leaving timestamps, durations and unrelated report sections unasserted.
+- The first scratch control generator rejected a malformed Go rune escape. The corrected generator formatted the overlays and checked that the correct patch applies to the baseline and each wrong patch applies to the correct result (exit 0, 0.7 s). The final observer bytes accepted the known-good report and call log (exit 0, 0.1 s) and rejected the altered report, status and call-log cases (exit 23, 0.1 s).
+- evidence: {"id":"report-observer","kind":"observer","inputs":["features/steps/doctor-credo-ignore-strings-and-prefixes__observer/report.cjs"],"observers":["features/steps/doctor-credo-ignore-strings-and-prefixes__observer/report.cjs"],"checks":[{"name":"good","command":"set -eu\n\"$KOGEN_NODE\" -e 'const check = require(\"./features/steps/doctor-credo-ignore-strings-and-prefixes__observer/report.cjs\"); const rows = [{name:\"test\",command:\"mix test\"},{name:\"credo\",command:\"mix credo --strict --format oneline\"}]; const stdout = rows.map(r => `## ${r.name}\\n\\nCommand: \\`${r.command}\\`\\n\\nExit code: 0\\n`).join(\"\\n\"); check({status:0,stderr:\"\",stdout}, \"test\\ncredo --strict --format oneline\\n\", rows); console.log(\"observer accepted\");'","exit":0,"output":"observer accepted\n"},{"name":"bad","command":"set -eu\n\"$KOGEN_NODE\" -e 'const check = require(\"./features/steps/doctor-credo-ignore-strings-and-prefixes__observer/report.cjs\"); const assert = require(\"node:assert/strict\"); const rows = [{name:\"test\",command:\"mix test\"},{name:\"credo\",command:\"mix credo --strict --format oneline\"}]; const sections = rows.map(r => `## ${r.name}\\n\\nCommand: \\`${r.command}\\`\\n\\nExit code: 0\\n`); const result = {status:0,stderr:\"\",stdout:sections.join(\"\\n\")}; const log = \"test\\ncredo --strict --format oneline\\n\"; for (const [actual,calls,expected] of [[{...result,stdout:result.stdout.replace(\" --strict\", \"\")},log,rows],[{...result,stdout:sections.toReversed().join(\"\\n\")},log,rows],[{...result,stdout:result.stdout.replace(\"Exit code: 0\", \"Exit code: 1\")},log,rows],[result,\"test\\n\",rows],[result,log,rows.slice(0,1)],[{...result,status:1},log,rows],[{...result,stderr:\"unexpected failure\\n\"},log,rows]]) assert.throws(() => check(actual,calls,expected), {code:\"ERR_ASSERTION\"}); console.log(\"observer rejected\"); process.exitCode = 23;'","exit":23,"output":"observer rejected\n"}]}

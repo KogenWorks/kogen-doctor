@@ -11,6 +11,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 type check struct {
@@ -34,29 +36,38 @@ func checksForRepo(repo string, declared []check) []check {
 	if err != nil {
 		return declared
 	}
-	var quote byte
+	var quote string
 	for _, line := range strings.Split(string(data), "\n") {
-		end := len(line)
 		for i := 0; i < len(line); i++ {
 			c := line[i]
-			if quote != 0 {
+			if quote != "" {
 				if c == '\\' {
 					i++
-				} else if c == quote {
-					quote = 0
+				} else if strings.HasPrefix(line[i:], quote) {
+					i += len(quote) - 1
+					quote = ""
 				}
 				continue
 			}
 			if c == '#' {
-				end = i
 				break
 			}
 			if c == '"' || c == '\'' {
-				quote = c
+				quote = line[i : i+1]
+				if strings.HasPrefix(line[i:], strings.Repeat(quote, 3)) {
+					quote = strings.Repeat(quote, 3)
+					i += 2
+				}
+				continue
 			}
-		}
-		if strings.Contains(line[:end], ":kogen_credo") {
-			return append(declared, check{Name: "credo", Run: "mix credo --strict --format oneline"})
+			const atom = ":kogen_credo"
+			if strings.HasPrefix(line[i:], atom) && (i == 0 || line[i-1] != ':') {
+				rest := line[i+len(atom):]
+				r, _ := utf8.DecodeRuneInString(rest)
+				if len(rest) == 0 || !(unicode.In(r, unicode.L, unicode.Nl, unicode.Mn, unicode.Mc, unicode.Nd, unicode.Pc) || r == '@' || r == '?' || r == '!') {
+					return append(declared, check{Name: "credo", Run: "mix credo --strict --format oneline"})
+				}
+			}
 		}
 	}
 	return declared

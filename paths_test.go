@@ -83,6 +83,45 @@ func TestInspectPaths(t *testing.T) {
 	}
 }
 
+func TestInspectPathsDotRoot(t *testing.T) {
+	for _, tc := range []struct {
+		name, dir, module string
+		want              []pathFinding
+	}{
+		{"mismatched component", "kogen-doctor", "example.com/thing", []pathFinding{{"go.mod", "example.com/thing"}}},
+		{"matching component", "kogen-doctor", "github.com/KogenWorks/kogen-doctor", nil},
+		{"non-component", "my-app", "example.com/my-app", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := filepath.Join(t.TempDir(), tc.dir)
+			if err := os.MkdirAll(repo, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(repo, "go.mod"), []byte("module "+tc.module+"\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			old, err := os.Getwd()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chdir(repo); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := os.Chdir(old); err != nil {
+					t.Fatal(err)
+				}
+			})
+			for _, root := range []string{".", repo} {
+				has, got := inspectPaths(root)
+				if !has || !reflect.DeepEqual(got, tc.want) {
+					t.Errorf("inspectPaths(%q) = %v, %v, want true, %v", root, has, got, tc.want)
+				}
+			}
+		})
+	}
+}
+
 func TestInspectPathsSymlinkRoot(t *testing.T) {
 	parent := t.TempDir()
 	repo := filepath.Join(parent, "kogen-doctor")

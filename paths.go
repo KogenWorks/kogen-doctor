@@ -50,7 +50,11 @@ func oldImport(path string) bool {
 }
 
 func inspectPaths(repo string) (bool, []pathFinding) {
-	repo, err := filepath.EvalSymlinks(repo)
+	repo, err := filepath.Abs(repo)
+	if err != nil {
+		return false, nil
+	}
+	repo, err = filepath.EvalSymlinks(repo)
 	if err != nil {
 		return false, nil
 	}

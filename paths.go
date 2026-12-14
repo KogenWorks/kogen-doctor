@@ -117,6 +117,50 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 			}
 			break
 		}
+		block := ""
+		for _, line := range strings.Split(string(data), "\n") {
+			line, _, _ = strings.Cut(line, "//")
+			fields := strings.Fields(line)
+			if len(fields) == 0 {
+				continue
+			}
+			if fields[0] == ")" {
+				block = ""
+				continue
+			}
+			kind := block
+			if block == "" {
+				kind = fields[0]
+				fields = fields[1:]
+				if len(fields) > 0 && fields[0] == "(" {
+					block = kind
+					continue
+				}
+			}
+			if (kind != "require" && kind != "replace") || len(fields) == 0 {
+				continue
+			}
+			paths := []string{fields[0]}
+			if kind == "replace" {
+				for i, field := range fields {
+					if field == "=>" && i+1 < len(fields) {
+						paths = append(paths, fields[i+1])
+						break
+					}
+				}
+			}
+			for i, path := range paths {
+				if unquoted, err := strconv.Unquote(path); err == nil {
+					path = unquoted
+				}
+				if kind == "replace" && i == 1 && (strings.HasPrefix(path, ".") || strings.HasPrefix(path, "/")) {
+					continue
+				}
+				if oldImport(path) {
+					add(file, path)
+				}
+			}
+		}
 	}
 	for _, file := range sources {
 		parsed, _ := parser.ParseFile(token.NewFileSet(), file, nil, parser.ImportsOnly)

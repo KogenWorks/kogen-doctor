@@ -160,6 +160,9 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 					tokens.WriteByte(' ')
 					tokens.WriteByte(c)
 					tokens.WriteByte(' ')
+				} else if c == '=' && i+1 < len(line) && line[i+1] == '>' && (block == "replace" || block == "" && strings.HasPrefix(strings.TrimSpace(line), "replace")) {
+					tokens.WriteString(" => ")
+					i++
 				} else {
 					tokens.WriteByte(c)
 				}

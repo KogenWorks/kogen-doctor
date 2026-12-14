@@ -138,7 +138,6 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 		}
 		block := ""
 		for _, line := range strings.Split(string(data), "\n") {
-			line, _, _ = strings.Cut(line, "//")
 			var tokens strings.Builder
 			var quote byte
 			escaped := false
@@ -156,6 +155,8 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 				} else if c == '"' || c == '`' {
 					quote = c
 					tokens.WriteByte(c)
+				} else if c == '/' && i+1 < len(line) && line[i+1] == '/' {
+					break
 				} else if c == '(' || c == ')' {
 					tokens.WriteByte(' ')
 					tokens.WriteByte(c)

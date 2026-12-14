@@ -1,0 +1,61 @@
+{
+  "correct": {
+    "files": {
+      "paths.go": {
+        "patch": "--- a/paths.go\n+++ b/paths.go\n@@ -138,7 +138,6 @@\n \t\t}\n \t\tblock := \"\"\n \t\tfor _, line := range strings.Split(string(data), \"\\n\") {\n-\t\t\tline, _, _ = strings.Cut(line, \"//\")\n \t\t\tvar tokens strings.Builder\n \t\t\tvar quote byte\n \t\t\tescaped := false\n@@ -156,6 +155,8 @@\n \t\t\t\t} else if c == '\"' || c == '`' {\n \t\t\t\t\tquote = c\n \t\t\t\t\ttokens.WriteByte(c)\n+\t\t\t\t} else if c == '/' && i+1 < len(line) && line[i+1] == '/' {\n+\t\t\t\t\tbreak\n \t\t\t\t} else if c == '(' || c == ')' {\n \t\t\t\t\ttokens.WriteByte(' ')\n \t\t\t\t\ttokens.WriteByte(c)\n"
+      }
+    }
+  },
+  "wrong": [
+    {
+      "name": "cuts at the first double slash before tokenizing",
+      "scenario": "Reproduce the missed require after a quoted replacement",
+      "step": "Then doctor-paths-quoted-gomod-slashes: the Go module paths section contains exactly:",
+      "files": {
+        "paths.go": {
+          "patch": "--- a/paths.go\n+++ b/paths.go\n@@ -138,6 +138,7 @@\n \t\t}\n \t\tblock := \"\"\n \t\tfor _, line := range strings.Split(string(data), \"\\n\") {\n+\t\t\tline, _, _ = strings.Cut(line, \"//\")\n \t\t\tvar tokens strings.Builder\n \t\t\tvar quote byte\n \t\t\tescaped := false\n@@ -155,8 +156,6 @@\n \t\t\t\t} else if c == '\"' || c == '`' {\n \t\t\t\t\tquote = c\n \t\t\t\t\ttokens.WriteByte(c)\n-\t\t\t\t} else if c == '/' && i+1 < len(line) && line[i+1] == '/' {\n-\t\t\t\t\tbreak\n \t\t\t\t} else if c == '(' || c == ')' {\n \t\t\t\t\ttokens.WriteByte(' ')\n \t\t\t\t\ttokens.WriteByte(c)\n"
+        }
+      }
+    },
+    {
+      "name": "does not recognize double-quoted directive values",
+      "scenario": "Reproduce the missed require after a quoted replacement",
+      "step": "Then doctor-paths-quoted-gomod-slashes: the Go module paths section contains exactly:",
+      "files": {
+        "paths.go": {
+          "patch": "--- a/paths.go\n+++ b/paths.go\n@@ -152,7 +152,7 @@\n \t\t\t\t\t} else if c == quote {\n \t\t\t\t\t\tquote = 0\n \t\t\t\t\t}\n-\t\t\t\t} else if c == '\"' || c == '`' {\n+\t\t\t\t} else if c == '`' {\n \t\t\t\t\tquote = c\n \t\t\t\t\ttokens.WriteByte(c)\n \t\t\t\t} else if c == '/' && i+1 < len(line) && line[i+1] == '/' {\n"
+        }
+      }
+    },
+    {
+      "name": "does not recognize backtick-quoted directive values",
+      "scenario": "Scan all directive kinds after a backtick-quoted target",
+      "step": "Then doctor-paths-quoted-gomod-slashes: the Go module paths section contains exactly:",
+      "files": {
+        "paths.go": {
+          "patch": "--- a/paths.go\n+++ b/paths.go\n@@ -152,7 +152,7 @@\n \t\t\t\t\t} else if c == quote {\n \t\t\t\t\t\tquote = 0\n \t\t\t\t\t}\n-\t\t\t\t} else if c == '\"' || c == '`' {\n+\t\t\t\t} else if c == '\"' {\n \t\t\t\t\tquote = c\n \t\t\t\t\ttokens.WriteByte(c)\n \t\t\t\t} else if c == '/' && i+1 < len(line) && line[i+1] == '/' {\n"
+        }
+      }
+    },
+    {
+      "name": "treats an escaped double quote as the end of a value",
+      "scenario": "Scan all directive kinds after a double-quoted target",
+      "step": "Then doctor-paths-quoted-gomod-slashes: the Go module paths section contains exactly:",
+      "files": {
+        "paths.go": {
+          "patch": "--- a/paths.go\n+++ b/paths.go\n@@ -148,7 +148,7 @@\n \t\t\t\t\tif escaped {\n \t\t\t\t\t\tescaped = false\n \t\t\t\t\t} else if c == '\\\\' && quote == '\"' {\n-\t\t\t\t\t\tescaped = true\n+\t\t\t\t\t\tescaped = false\n \t\t\t\t\t} else if c == quote {\n \t\t\t\t\t\tquote = 0\n \t\t\t\t\t}\n"
+        }
+      }
+    },
+    {
+      "name": "retains actual end-of-line comments",
+      "scenario": "Ignore an old component path mentioned only in a comment",
+      "step": "Then doctor-paths-quoted-gomod-slashes: the Go module paths section contains exactly:",
+      "files": {
+        "paths.go": {
+          "patch": "--- a/paths.go\n+++ b/paths.go\n@@ -155,8 +155,6 @@\n \t\t\t\t} else if c == '\"' || c == '`' {\n \t\t\t\t\tquote = c\n \t\t\t\t\ttokens.WriteByte(c)\n-\t\t\t\t} else if c == '/' && i+1 < len(line) && line[i+1] == '/' {\n-\t\t\t\t\tbreak\n \t\t\t\t} else if c == '(' || c == ')' {\n \t\t\t\t\ttokens.WriteByte(' ')\n \t\t\t\t\ttokens.WriteByte(c)\n"
+        }
+      }
+    }
+  ]
+}

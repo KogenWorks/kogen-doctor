@@ -96,6 +96,9 @@ func checksForRepo(repo string, declared []check) []check {
 					continue
 				}
 			}
+			if c == ':' && (i == 0 || line[i-1] != ':') && (strings.HasPrefix(line[i:], `:"kogen_credo"`) || strings.HasPrefix(line[i:], `:'kogen_credo'`)) {
+				return append(declared, check{Name: "credo", Run: "mix credo --strict --format oneline"})
+			}
 			if c == '"' || c == '\'' {
 				quote = line[i : i+1]
 				if strings.HasPrefix(line[i:], strings.Repeat(quote, 3)) {

@@ -120,7 +120,32 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 		block := ""
 		for _, line := range strings.Split(string(data), "\n") {
 			line, _, _ = strings.Cut(line, "//")
-			fields := strings.Fields(line)
+			var tokens strings.Builder
+			var quote byte
+			escaped := false
+			for i := 0; i < len(line); i++ {
+				c := line[i]
+				if quote != 0 {
+					tokens.WriteByte(c)
+					if escaped {
+						escaped = false
+					} else if c == '\\' && quote == '"' {
+						escaped = true
+					} else if c == quote {
+						quote = 0
+					}
+				} else if c == '"' || c == '`' {
+					quote = c
+					tokens.WriteByte(c)
+				} else if c == '(' || c == ')' {
+					tokens.WriteByte(' ')
+					tokens.WriteByte(c)
+					tokens.WriteByte(' ')
+				} else {
+					tokens.WriteByte(c)
+				}
+			}
+			fields := strings.Fields(tokens.String())
 			if len(fields) == 0 {
 				continue
 			}
@@ -133,11 +158,13 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 				kind = fields[0]
 				fields = fields[1:]
 				if len(fields) > 0 && fields[0] == "(" {
-					block = kind
-					continue
+					fields = fields[1:]
+					if len(fields) == 0 || fields[len(fields)-1] != ")" {
+						block = kind
+					}
 				}
 			}
-			if (kind != "require" && kind != "replace" && kind != "exclude") || len(fields) == 0 {
+			if (kind != "require" && kind != "replace" && kind != "exclude") || len(fields) == 0 || fields[0] == ")" {
 				continue
 			}
 			paths := []string{fields[0]}

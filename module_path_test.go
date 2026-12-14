@@ -7,6 +7,22 @@ import (
 	"testing"
 )
 
+func TestModulePath(t *testing.T) {
+	for _, tc := range []struct {
+		name, data, want string
+	}{
+		{"compact double quoted", "module\"example.com/app\"\n", "example.com/app"},
+		{"compact raw quoted", "module`example.com/app`\n", "example.com/app"},
+		{"longer identifier", "modulex example.com/app\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := modulePath(tc.data); got != tc.want {
+				t.Fatalf("modulePath got %q; want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestModulePathBOM(t *testing.T) {
 	got := modulePath("\xef\xbb\xbfmodule github.com/KogenWorks/kogen-canon\n")
 	want := "github.com/KogenWorks/kogen-canon"

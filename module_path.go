@@ -16,7 +16,7 @@ func modulePath(data string) string {
 				continue
 			}
 			line = line[len("module"):]
-			if line[0] != '(' && !unicode.IsSpace(rune(line[0])) {
+			if line[0] != '(' && line[0] != '"' && line[0] != '`' && !unicode.IsSpace(rune(line[0])) {
 				continue
 			}
 			line = strings.TrimSpace(line)

@@ -123,6 +123,12 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 						quote = 0
 					}
 				} else if c == '"' || c == '`' {
+					if block == "" {
+						switch strings.TrimSpace(tokens.String()) {
+						case "require", "replace", "exclude", "tool":
+							tokens.WriteByte(' ')
+						}
+					}
 					quote = c
 					tokens.WriteByte(c)
 				} else if c == '/' && i+1 < len(line) && line[i+1] == '/' {

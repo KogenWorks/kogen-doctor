@@ -76,7 +76,7 @@ func checksForRepo(repo string, declared []check) []check {
 			if c == '~' && i+2 < len(line) && ((line[i+1] >= 'a' && line[i+1] <= 'z') || (line[i+1] >= 'A' && line[i+1] <= 'Z')) {
 				j := i + 2
 				if line[i+1] >= 'A' && line[i+1] <= 'Z' {
-					for j < len(line) && line[j] >= 'A' && line[j] <= 'Z' {
+					for j < len(line) && ((line[j] >= 'A' && line[j] <= 'Z') || (line[j] >= '0' && line[j] <= '9')) {
 						j++
 					}
 				}

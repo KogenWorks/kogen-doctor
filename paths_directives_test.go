@@ -12,6 +12,12 @@ func TestInspectPathsDirectives(t *testing.T) {
 		name, mod string
 		want      []pathFinding
 	}{
+		{"quoted old module comment", "module \"github.com/KogenAI/kogen-canon\"//old\n", []pathFinding{{"go.mod", "github.com/KogenAI/kogen-canon"}}},
+		{"unquoted old module comment", "module github.com/KogenAI/kogen-canon//old\n", []pathFinding{{"go.mod", "github.com/KogenAI/kogen-canon"}}},
+		{"quoted current module comment", "module \"github.com/KogenWorks/kogen-canon\"//note\n", nil},
+		{"unquoted current module comment", "module github.com/KogenWorks/kogen-canon//note\n", nil},
+		{"spaced module comment", "module github.com/KogenAI/kogen-canon //old\n", []pathFinding{{"go.mod", "github.com/KogenAI/kogen-canon"}}},
+		{"quoted slashes", "module \"github.com/old//kogen-canon\"//old\n", []pathFinding{{"go.mod", "github.com/old//kogen-canon"}}},
 		{"single require", "module example.com/app\nrequire github.com/KogenAI/kogen-canon v0.1.0\nrequire github.com/KogenWorks/kogen-canon v1.0.0\n", []pathFinding{{"go.mod", "github.com/KogenAI/kogen-canon"}}},
 		{"require block and comments", "module example.com/app\nrequire (\n github.com/old/kogen-loop/v2 v2.0.0 // indirect\n github.com/KogenWorks/kogen-canon v1.0.0 // github.com/old/kogen-build\n // github.com/old/kogen-build v1.0.0\n)\n", []pathFinding{{"go.mod", "github.com/old/kogen-loop/v2"}}},
 		{"single replace", "module example.com/app\nreplace github.com/old/kogen-build v1.0.0 => github.com/old/kogen-canon v1.0.0\nreplace github.com/KogenWorks/kogen-canon => ../kogen-canon\n", []pathFinding{{"go.mod", "github.com/old/kogen-build"}, {"go.mod", "github.com/old/kogen-canon"}}},

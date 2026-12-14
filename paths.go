@@ -87,6 +87,25 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 			continue
 		}
 		for _, line := range strings.Split(string(data), "\n") {
+			var quote byte
+			escaped := false
+			for i := 0; i < len(line); i++ {
+				c := line[i]
+				if quote != 0 {
+					if escaped {
+						escaped = false
+					} else if c == '\\' && quote == '"' {
+						escaped = true
+					} else if c == quote {
+						quote = 0
+					}
+				} else if c == '"' || c == '`' {
+					quote = c
+				} else if c == '/' && i+1 < len(line) && line[i+1] == '/' {
+					line = line[:i]
+					break
+				}
+			}
 			fields := strings.Fields(line)
 			if len(fields) < 2 || fields[0] != "module" {
 				continue

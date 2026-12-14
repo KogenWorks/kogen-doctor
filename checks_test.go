@@ -231,6 +231,19 @@ func TestChecksForRepo(t *testing.T) {
 		unreadable, empty bool
 		declared, want    []check
 	}{
+		{name: "dependency after single-quoted charlist interpolation", mix: `[note: '#{"'" }', deps: [{:kogen_credo, "~> 0.1"}]]`, declared: base, want: []check{base[0], credo}},
+		{name: "dependency after triple-single-quoted charlist interpolation", mix: `[note: '''
+#{inspect('''
+inner charlist
+''') <> "'"}
+''', deps: [{:kogen_credo, "~> 0.1"}]]`, declared: base, want: []check{base[0], credo}},
+		{name: "mentions inside interpolated single-quoted charlist", mix: `[note: '#{"' :kogen_credo" <> inspect({:kogen_credo, []})} :kogen_credo', deps: []]`, declared: base, want: base},
+		{name: "mentions inside interpolated triple-single-quoted charlist", mix: `[note: '''
+#{inspect('''
+inner charlist
+''') <> inspect({:kogen_credo, []})}
+:kogen_credo
+''', deps: []]`, declared: base, want: base},
 		{name: "reported interpolation", mix: `def note, do: "prefix #{":kogen_credo"}"`, declared: base, want: base},
 		{name: "nested interpolation", mix: `def note, do: "prefix #{inspect({:tag, "}"}) <> ":kogen_credo"} #{"inner #{":kogen_credo"}"}"`, declared: base, want: base},
 		{name: "interpolated heredoc", mix: "def note, do: \"\"\"\nprefix #{\"\"\"\n:kogen_credo\n\"\"\"}\nstill heredoc text :kogen_credo\n\"\"\"", declared: base, want: base},

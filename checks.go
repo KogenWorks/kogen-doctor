@@ -47,7 +47,7 @@ func checksForRepo(repo string, declared []check) []check {
 	for _, line := range strings.Split(string(data), "\n") {
 		for i := 0; i < len(line); i++ {
 			c := line[i]
-			if (sigil != "" && !raw || quote != "" && (quote[0] == '"' || len(stack) > 0)) && strings.HasPrefix(line[i:], "#{") {
+			if (sigil != "" && !raw || quote != "") && strings.HasPrefix(line[i:], "#{") {
 				stack = append(stack, interpolation{quote, sigil, raw, 1})
 				quote, sigil = "", ""
 				i++

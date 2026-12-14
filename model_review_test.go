@@ -37,7 +37,7 @@ func TestExecutorReviewResults(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ name, result, problem string }{
-		{"empty", `{"violations":[]}`, ""}, {"missing", `{}`, "missing violations"}, {"null item", `{"violations":[null]}`, "non-string violation"}, {"bad type", `{"violations":"bad"}`, "unreadable model response"}, {"session failure", "FAIL", "executor/"},
+		{"empty", `{"violations":[]}`, ""}, {"missing", `{}`, "missing violations"}, {"null item", `{"violations":[null]}`, "non-string violation"}, {"bad type", `{"violations":"bad"}`, "unreadable model response"}, {"unknown property", `{"violations":[],"extra":true}`, "unreadable model response"}, {"session failure", "FAIL", "executor/"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			script := fmt.Sprintf(`#!/bin/sh
@@ -60,6 +60,9 @@ printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%%s"
 			renderReview(&b, review)
 			if (tc.problem != "" && (!strings.Contains(review.Problem, tc.problem) || !strings.Contains(b.String(), "Review failed; no judgment was made:"))) || (tc.problem == "" && (review.Problem != "" || !strings.Contains(b.String(), "reported no scenario"))) {
 				t.Fatalf("review=%+v report=%s", review, b.String())
+			}
+			if tc.name == "unknown property" && (!review.ModelFailed || len(review.Violations) != 0 || review.Model != "claude-haiku-5-5" || !strings.Contains(b.String(), "Review failed; no judgment was made: unreadable model response")) {
+				t.Fatalf("got review=%+v report=%s; want failed review without findings", review, b.String())
 			}
 		})
 	}

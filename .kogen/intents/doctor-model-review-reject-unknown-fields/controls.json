@@ -1,0 +1,61 @@
+{
+  "correct": {
+    "files": {
+      "model_review.go": {
+        "patch": "--- a/model_review.go\n+++ b/model_review.go\n@@ -1,6 +1,7 @@\n package main\n \n import (\n+\t\"bytes\"\n \t\"context\"\n \t\"encoding/json\"\n \t\"fmt\"\n@@ -12,6 +13,7 @@\n \t\"github.com/KogenAI/kogen-loop/provider\"\n \t\"github.com/KogenAI/kogen-loop/sys\"\n \t\"gopkg.in/yaml.v3\"\n+\t\"io\"\n \t\"os\"\n \t\"path/filepath\"\n \t\"strings\"\n@@ -152,8 +154,13 @@\n \tvar output struct {\n \t\tViolations *[]*string `json:\"violations\"`\n \t}\n-\tif err := json.Unmarshal(structured, &output); err != nil {\n+\tdecoder := json.NewDecoder(bytes.NewReader(structured))\n+\tdecoder.DisallowUnknownFields()\n+\tif err := decoder.Decode(&output); err != nil {\n \t\treturn role.Model, nil, fmt.Errorf(\"unreadable model response: %w\", err)\n+\t}\n+\tif _, err := decoder.Token(); err != io.EOF {\n+\t\treturn role.Model, nil, fmt.Errorf(\"unreadable model response: trailing data after review object\")\n \t}\n \tif output.Violations == nil {\n \t\treturn role.Model, nil, fmt.Errorf(\"model response missing violations\")\n"
+      }
+    }
+  },
+  "wrong": [
+    {
+      "name": "accepts unknown properties",
+      "scenario": "Reject an unknown property",
+      "step": "Then doctor-model-review-reject-unknown-fields: Doctor makes no judgment, reporting \"Review failed; no judgment was made: unreadable model response\" and exiting 1",
+      "files": {
+        "model_review.go": {
+          "patch": "--- a/model_review.go\n+++ b/model_review.go\n@@ -155,7 +155,6 @@\n \t\tViolations *[]*string `json:\"violations\"`\n \t}\n \tdecoder := json.NewDecoder(bytes.NewReader(structured))\n-\tdecoder.DisallowUnknownFields()\n \tif err := decoder.Decode(&output); err != nil {\n \t\treturn role.Model, nil, fmt.Errorf(\"unreadable model response: %w\", err)\n \t}\n"
+        }
+      }
+    },
+    {
+      "name": "accepts a second JSON value",
+      "scenario": "Reject a second JSON value",
+      "step": "Then doctor-model-review-reject-unknown-fields: Doctor makes no judgment, reporting \"Review failed; no judgment was made: unreadable model response\" and exiting 1",
+      "files": {
+        "model_review.go": {
+          "patch": "--- a/model_review.go\n+++ b/model_review.go\n@@ -13,7 +13,6 @@\n \t\"github.com/KogenAI/kogen-loop/provider\"\n \t\"github.com/KogenAI/kogen-loop/sys\"\n \t\"gopkg.in/yaml.v3\"\n-\t\"io\"\n \t\"os\"\n \t\"path/filepath\"\n \t\"strings\"\n@@ -159,9 +158,6 @@\n \tif err := decoder.Decode(&output); err != nil {\n \t\treturn role.Model, nil, fmt.Errorf(\"unreadable model response: %w\", err)\n \t}\n-\tif _, err := decoder.Token(); err != io.EOF {\n-\t\treturn role.Model, nil, fmt.Errorf(\"unreadable model response: trailing data after review object\")\n-\t}\n \tif output.Violations == nil {\n \t\treturn role.Model, nil, fmt.Errorf(\"model response missing violations\")\n \t}\n"
+        }
+      }
+    },
+    {
+      "name": "rejects trailing whitespace",
+      "scenario": "Keep ordered findings with trailing whitespace",
+      "step": "Then doctor-model-review-reject-unknown-fields: Doctor exits 0 and reports this principles judgment:",
+      "files": {
+        "model_review.go": {
+          "patch": "--- a/model_review.go\n+++ b/model_review.go\n@@ -159,7 +159,7 @@\n \tif err := decoder.Decode(&output); err != nil {\n \t\treturn role.Model, nil, fmt.Errorf(\"unreadable model response: %w\", err)\n \t}\n-\tif _, err := decoder.Token(); err != io.EOF {\n+\tif _, err := decoder.Token(); err != io.EOF || len(structured) != len(bytes.TrimRight(structured, \" \\r\\n\\t\")) {\n \t\treturn role.Model, nil, fmt.Errorf(\"unreadable model response: trailing data after review object\")\n \t}\n \tif output.Violations == nil {\n"
+        }
+      }
+    },
+    {
+      "name": "drops valid findings",
+      "scenario": "Keep ordered findings with trailing whitespace",
+      "step": "Then doctor-model-review-reject-unknown-fields: Doctor exits 0 and reports this principles judgment:",
+      "files": {
+        "model_review.go": {
+          "patch": "--- a/model_review.go\n+++ b/model_review.go\n@@ -172,5 +172,5 @@\n \t\t}\n \t\tviolations = append(violations, *line)\n \t}\n-\treturn role.Model, violations, nil\n+\treturn role.Model, nil, nil\n }\n"
+        }
+      }
+    },
+    {
+      "name": "rejects an empty violations array",
+      "scenario": "Keep a clean review with no findings",
+      "step": "Then doctor-model-review-reject-unknown-fields: Doctor exits 0 and reports this principles judgment:",
+      "files": {
+        "model_review.go": {
+          "patch": "--- a/model_review.go\n+++ b/model_review.go\n@@ -162,7 +162,7 @@\n \tif _, err := decoder.Token(); err != io.EOF {\n \t\treturn role.Model, nil, fmt.Errorf(\"unreadable model response: trailing data after review object\")\n \t}\n-\tif output.Violations == nil {\n+\tif output.Violations == nil || len(*output.Violations) == 0 {\n \t\treturn role.Model, nil, fmt.Errorf(\"model response missing violations\")\n \t}\n \tviolations := make([]string, 0, len(*output.Violations))\n"
+        }
+      }
+    }
+  ]
+}

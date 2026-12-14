@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"github.com/KogenAI/kogen-loop/provider"
 	"github.com/KogenAI/kogen-loop/sys"
 	"gopkg.in/yaml.v3"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -152,7 +154,16 @@ func modelReview(ctx context.Context, repo, instructions, input string) (string,
 	var output struct {
 		Violations *[]*string `json:"violations"`
 	}
-	if err := json.Unmarshal(structured, &output); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(structured))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&output); err != nil {
+		return role.Model, nil, fmt.Errorf("unreadable model response: %w", err)
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			return role.Model, nil, fmt.Errorf("unreadable model response: trailing JSON value")
+		}
 		return role.Model, nil, fmt.Errorf("unreadable model response: %w", err)
 	}
 	if output.Violations == nil {

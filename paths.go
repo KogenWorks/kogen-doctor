@@ -185,6 +185,8 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 						block = kind
 					}
 				}
+			} else if fields[len(fields)-1] == ")" {
+				block = ""
 			}
 			if (kind != "require" && kind != "replace" && kind != "exclude" && kind != "tool") || len(fields) == 0 || fields[0] == ")" {
 				continue

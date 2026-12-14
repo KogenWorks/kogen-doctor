@@ -7,6 +7,14 @@ import (
 	"testing"
 )
 
+func TestModulePathBOM(t *testing.T) {
+	got := modulePath("\xef\xbb\xbfmodule github.com/KogenWorks/kogen-canon\n")
+	want := "github.com/KogenWorks/kogen-canon"
+	if got != want {
+		t.Fatalf("modulePath got %q; want %q", got, want)
+	}
+}
+
 func TestInspectFactoredModules(t *testing.T) {
 	for _, tc := range []struct {
 		name, mod string

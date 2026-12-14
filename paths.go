@@ -107,7 +107,7 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 			}
 		}
 		block := ""
-		for _, line := range strings.Split(string(data), "\n") {
+		for _, line := range strings.Split(strings.TrimPrefix(string(data), "\uFEFF"), "\n") {
 			var tokens strings.Builder
 			var quote byte
 			escaped := false

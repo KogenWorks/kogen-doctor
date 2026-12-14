@@ -7,6 +7,7 @@ import (
 )
 
 func modulePath(data string) string {
+	data = strings.TrimPrefix(data, "\uFEFF")
 	block := false
 	for _, line := range strings.Split(data, "\n") {
 		line = strings.TrimSpace(line)

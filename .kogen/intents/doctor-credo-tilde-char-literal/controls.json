@@ -1,0 +1,74 @@
+{
+  "correct": {
+    "files": {
+      "checks.go": {
+        "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -61,11 +61,11 @@\n \t\t\t\tcontinue\n \t\t\t}\n \t\t\tif c == '?' && (i == 0 || !elixirNameRuneBefore(line[:i])) && i+1 < len(line) {\n-\t\t\t\tif line[i+1] == '\"' || line[i+1] == '\\'' || line[i+1] == '#' {\n+\t\t\t\tif line[i+1] == '\"' || line[i+1] == '\\'' || line[i+1] == '#' || line[i+1] == '~' {\n \t\t\t\t\ti++\n \t\t\t\t\tcontinue\n \t\t\t\t}\n-\t\t\t\tif line[i+1] == '\\\\' && i+2 < len(line) && (line[i+2] == '\"' || line[i+2] == '\\'' || line[i+2] == '#') {\n+\t\t\t\tif line[i+1] == '\\\\' && i+2 < len(line) && (line[i+2] == '\"' || line[i+2] == '\\'' || line[i+2] == '#' || line[i+2] == '~') {\n \t\t\t\t\ti += 2\n \t\t\t\t\tcontinue\n \t\t\t\t}\n"
+      },
+      "checks_test.go": {
+        "patch": "--- a/checks_test.go\n+++ b/checks_test.go\n@@ -274,6 +274,8 @@\n \t\t{name: \"escaped double quote character\", mix: \"defp quote_char, do: ?\\\\\\\"\\ndefp deps, do: [{:kogen_credo, \\\"~> 0.1\\\"}]\", declared: base, want: []check{base[0], credo}},\n \t\t{name: \"escaped single quote character\", mix: \"defp quote_char, do: ?\\\\'\\ndefp deps, do: [{:kogen_credo, \\\"~> 0.1\\\"}]\", declared: base, want: []check{base[0], credo}},\n \t\t{name: \"escaped hash literal same line\", mix: `?\\#; {:kogen_credo, []}`, declared: base, want: []check{base[0], credo}},\n+\t\t{name: \"tilde character before dependency\", mix: `{?~s(x, {:kogen_credo, \"~> 0.1\"})`, declared: base, want: []check{base[0], credo}},\n+\t\t{name: \"escaped tilde character before dependency\", mix: `{?\\~s(x, {:kogen_credo, \"~> 0.1\"})`, declared: base, want: []check{base[0], credo}},\n \t\t{name: \"predicate before comment\", mix: `foo?# {:kogen_credo, []}`, declared: base, want: base},\n \t\t{name: \"unicode predicate before comment\", mix: `\u00e9?# {:kogen_credo, []}`, declared: base, want: base},\n \t\t{name: \"predicate before quoted mention\", mix: `foo?\":kogen_credo\"`, declared: base, want: base},\n"
+      }
+    }
+  },
+  "wrong": [
+    {
+      "name": "plain tilde still opens a sigil",
+      "scenario": "Plain tilde character before an unquoted dependency",
+      "step": "Then doctor-credo-tilde-char-literal: the successful checks run in this order:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -61,7 +61,7 @@\n \t\t\t\tcontinue\n \t\t\t}\n \t\t\tif c == '?' && (i == 0 || !elixirNameRuneBefore(line[:i])) && i+1 < len(line) {\n-\t\t\t\tif line[i+1] == '\"' || line[i+1] == '\\'' || line[i+1] == '#' || line[i+1] == '~' {\n+\t\t\t\tif line[i+1] == '\"' || line[i+1] == '\\'' || line[i+1] == '#' {\n \t\t\t\t\ti++\n \t\t\t\t\tcontinue\n \t\t\t\t}\n"
+        }
+      }
+    },
+    {
+      "name": "escaped tilde still opens a sigil",
+      "scenario": "Escaped tilde character before an unquoted dependency",
+      "step": "Then doctor-credo-tilde-char-literal: the successful checks run in this order:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -65,7 +65,7 @@\n \t\t\t\t\ti++\n \t\t\t\t\tcontinue\n \t\t\t\t}\n-\t\t\t\tif line[i+1] == '\\\\' && i+2 < len(line) && (line[i+2] == '\"' || line[i+2] == '\\'' || line[i+2] == '#' || line[i+2] == '~') {\n+\t\t\t\tif line[i+1] == '\\\\' && i+2 < len(line) && (line[i+2] == '\"' || line[i+2] == '\\'' || line[i+2] == '#') {\n \t\t\t\t\ti += 2\n \t\t\t\t\tcontinue\n \t\t\t\t}\n"
+        }
+      }
+    },
+    {
+      "name": "quoted dependency atoms are ignored",
+      "scenario": "Tilde character before a quoted dependency atom",
+      "step": "Then doctor-credo-tilde-char-literal: the successful checks run in this order:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -96,9 +96,6 @@\n \t\t\t\t\tcontinue\n \t\t\t\t}\n \t\t\t}\n-\t\t\tif c == ':' && (i == 0 || line[i-1] != ':') && (strings.HasPrefix(line[i:], `:\"kogen_credo\"`) || strings.HasPrefix(line[i:], `:'kogen_credo'`)) {\n-\t\t\t\treturn append(declared, check{Name: \"credo\", Run: \"mix credo --strict --format oneline\"})\n-\t\t\t}\n \t\t\tif c == '\"' || c == '\\'' {\n \t\t\t\tquote = line[i : i+1]\n \t\t\t\tif strings.HasPrefix(line[i:], strings.Repeat(quote, 3)) {\n"
+        }
+      }
+    },
+    {
+      "name": "question mark always starts a character",
+      "scenario": "Identifier runes prevent tilde character recognition",
+      "step": "Then doctor-credo-tilde-char-literal: the successful checks run in this order:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -60,7 +60,7 @@\n \t\t\t\t}\n \t\t\t\tcontinue\n \t\t\t}\n-\t\t\tif c == '?' && (i == 0 || !elixirNameRuneBefore(line[:i])) && i+1 < len(line) {\n+\t\t\tif c == '?' && i+1 < len(line) {\n \t\t\t\tif line[i+1] == '\"' || line[i+1] == '\\'' || line[i+1] == '#' || line[i+1] == '~' {\n \t\t\t\t\ti++\n \t\t\t\t\tcontinue\n"
+        }
+      }
+    },
+    {
+      "name": "real sigils are not recognized",
+      "scenario": "Real sigils still hide dependency mentions",
+      "step": "Then doctor-credo-tilde-char-literal: the successful checks run in this order:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -73,7 +73,7 @@\n \t\t\tif c == '#' {\n \t\t\t\tbreak\n \t\t\t}\n-\t\t\tif c == '~' && i+2 < len(line) && ((line[i+1] >= 'a' && line[i+1] <= 'z') || (line[i+1] >= 'A' && line[i+1] <= 'Z')) {\n+\t\t\tif c == '^' && i+2 < len(line) && ((line[i+1] >= 'a' && line[i+1] <= 'z') || (line[i+1] >= 'A' && line[i+1] <= 'Z')) {\n \t\t\t\tj := i + 2\n \t\t\t\tif line[i+1] >= 'A' && line[i+1] <= 'Z' {\n \t\t\t\t\tfor j < len(line) && ((line[j] >= 'A' && line[j] <= 'Z') || (line[j] >= '0' && line[j] <= '9')) {\n"
+        }
+      }
+    },
+    {
+      "name": "ordinary hash character starts a comment",
+      "scenario": "Quote and hash characters still leave the dependency visible",
+      "step": "Then doctor-credo-tilde-char-literal: the successful checks run in this order:",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -61,7 +61,7 @@\n \t\t\t\tcontinue\n \t\t\t}\n \t\t\tif c == '?' && (i == 0 || !elixirNameRuneBefore(line[:i])) && i+1 < len(line) {\n-\t\t\t\tif line[i+1] == '\"' || line[i+1] == '\\'' || line[i+1] == '#' || line[i+1] == '~' {\n+\t\t\t\tif line[i+1] == '\"' || line[i+1] == '\\'' || line[i+1] == '~' {\n \t\t\t\t\ti++\n \t\t\t\t\tcontinue\n \t\t\t\t}\n"
+        }
+      }
+    }
+  ]
+}

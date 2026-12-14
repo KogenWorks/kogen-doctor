@@ -274,6 +274,8 @@ func TestChecksForRepo(t *testing.T) {
 		{name: "escaped double quote character", mix: "defp quote_char, do: ?\\\"\ndefp deps, do: [{:kogen_credo, \"~> 0.1\"}]", declared: base, want: []check{base[0], credo}},
 		{name: "escaped single quote character", mix: "defp quote_char, do: ?\\'\ndefp deps, do: [{:kogen_credo, \"~> 0.1\"}]", declared: base, want: []check{base[0], credo}},
 		{name: "escaped hash literal same line", mix: `?\#; {:kogen_credo, []}`, declared: base, want: []check{base[0], credo}},
+		{name: "tilde character before dependency", mix: `{?~s(x, {:kogen_credo, "~> 0.1"})`, declared: base, want: []check{base[0], credo}},
+		{name: "escaped tilde character before dependency", mix: `{?\~s(x, {:kogen_credo, "~> 0.1"})`, declared: base, want: []check{base[0], credo}},
 		{name: "predicate before comment", mix: `foo?# {:kogen_credo, []}`, declared: base, want: base},
 		{name: "unicode predicate before comment", mix: `é?# {:kogen_credo, []}`, declared: base, want: base},
 		{name: "predicate before quoted mention", mix: `foo?":kogen_credo"`, declared: base, want: base},

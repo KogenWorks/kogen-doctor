@@ -61,11 +61,11 @@ func checksForRepo(repo string, declared []check) []check {
 				continue
 			}
 			if c == '?' && (i == 0 || !elixirNameRuneBefore(line[:i])) && i+1 < len(line) {
-				if line[i+1] == '"' || line[i+1] == '\'' || line[i+1] == '#' {
+				if line[i+1] == '"' || line[i+1] == '\'' || line[i+1] == '#' || line[i+1] == '~' {
 					i++
 					continue
 				}
-				if line[i+1] == '\\' && i+2 < len(line) && (line[i+2] == '"' || line[i+2] == '\'' || line[i+2] == '#') {
+				if line[i+1] == '\\' && i+2 < len(line) && (line[i+2] == '"' || line[i+2] == '\'' || line[i+2] == '#' || line[i+2] == '~') {
 					i += 2
 					continue
 				}

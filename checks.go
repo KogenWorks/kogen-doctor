@@ -31,10 +31,35 @@ func checksForRepo(repo string, declared []check) []check {
 		}
 	}
 	data, err := os.ReadFile(filepath.Join(repo, "mix.exs"))
-	if err != nil || !strings.Contains(string(data), ":kogen_credo") {
+	if err != nil {
 		return declared
 	}
-	return append(declared, check{Name: "credo", Run: "mix credo --strict --format oneline"})
+	var quote byte
+	for _, line := range strings.Split(string(data), "\n") {
+		end := len(line)
+		for i := 0; i < len(line); i++ {
+			c := line[i]
+			if quote != 0 {
+				if c == '\\' {
+					i++
+				} else if c == quote {
+					quote = 0
+				}
+				continue
+			}
+			if c == '#' {
+				end = i
+				break
+			}
+			if c == '"' || c == '\'' {
+				quote = c
+			}
+		}
+		if strings.Contains(line[:end], ":kogen_credo") {
+			return append(declared, check{Name: "credo", Run: "mix credo --strict --format oneline"})
+		}
+	}
+	return declared
 }
 func runCheck(ctx context.Context, repo string, c check) checkResult {
 	cmd := exec.CommandContext(ctx, "sh", "-c", c.Run)

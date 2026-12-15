@@ -15,7 +15,7 @@ func TestInspectPaths(t *testing.T) {
 	}
 	files := map[string]string{
 		"go.mod":             "module github.com/KogenWorks/kogen-doctor\n\ngo 1.22\n",
-		"internal/client.go": "package internal\nimport (\n _ \"kogen-loop\"\n _ \"github.com/old/kogen-loop/subpkg\"\n _ \"github.com/KogenAI/kogen-loop/subpkg\"\n _ \"github.com/KogenAI/kogen-build/pkg\"\n)\n// github.com/old/kogen-loop\nvar s = \"kogen-loop\"\n",
+		"internal/client.go": "package internal\nimport (\n _ \"kogen-loop\"\n _ \"github.com/old/kogen-loop/subpkg\"\n _ \"github.com/KogenAI/kogen-loop/subpkg\"\n _ \"github.com/KogenAI/kogen-build/pkg\"\n _ \"github.com/KogenAI/kogen-build/internal/kogen-canon\"\n _ \"github.com/KogenWorks/kogen-doctor/internal/kogen-canon\"\n)\n// github.com/old/kogen-loop\nvar s = \"kogen-loop\"\n",
 	}
 	for name, content := range files {
 		if err := os.WriteFile(filepath.Join(repo, name), []byte(content), 0600); err != nil {
@@ -208,7 +208,7 @@ func TestOldImport(t *testing.T) {
 		old  bool
 	}{
 		{"github.com/old/kogen-canon/pkg", true},
-		{"github.com/KogenWorks/kogen-doctor/kogen-canon/pkg", true},
+		{"github.com/KogenWorks/kogen-doctor/kogen-canon/pkg", false},
 		{"github.com/old/kogen-canon", true},
 		{"github.com/KogenWorks/kogen-canon", false},
 		{"github.com/KogenWorks/kogen-canon/pkg/rules", false},

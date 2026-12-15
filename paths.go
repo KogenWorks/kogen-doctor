@@ -37,9 +37,6 @@ func canonPath(path string) (bool, bool) {
 }
 
 func oldImport(path string) bool {
-	if found, old := canonPath(path); found {
-		return old
-	}
 	parts := strings.Split(path, "/")
 	for i, part := range parts {
 		if current, ok := componentPaths[part]; ok {
@@ -214,7 +211,8 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 				if kind == "replace" && i == 1 && (strings.HasPrefix(path, ".") || strings.HasPrefix(path, "/")) {
 					continue
 				}
-				if oldImport(path) {
+				found, old := canonPath(path)
+				if (found && old) || (!found && oldImport(path)) {
 					add(file, path)
 				}
 			}

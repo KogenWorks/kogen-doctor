@@ -12,6 +12,7 @@ import (
 	"github.com/KogenAI/kogen-loop/loop"
 	"github.com/KogenAI/kogen-loop/provider"
 	"github.com/KogenAI/kogen-loop/sys"
+	"github.com/KogenAI/kogen-loop/tools"
 	"gopkg.in/yaml.v3"
 	"io"
 	"os"
@@ -95,20 +96,8 @@ func modelReview(ctx context.Context, repo, instructions, input string) (string,
 	if err != nil {
 		return role.Model, nil, err
 	}
-	var structured json.RawMessage
-	if role.Executor == "" || role.Executor == "native" {
-		var schema any
-		_ = json.Unmarshal([]byte(reviewSchema), &schema)
-		rd := loop.Round{Owner: "review", Role: provider.Role{Provider: role.Provider, Model: role.Model, Effort: role.Effort}, Instructions: instructions + " Submit your completed review using the finish tool.", Definitions: []any{map[string]any{"type": "function", "name": "finish", "description": "Submit the completed review", "parameters": schema}}, Terminal: []string{"finish"}}
-		result, e := loop.Run(ctx, rd, []any{map[string]any{"type": "message", "role": "user", "content": input}}, &loop.Direct{Session: sys.New()}, loop.Hooks{})
-		if e != nil {
-			return role.Model, nil, e
-		}
-		if result.Terminal == nil {
-			return role.Model, nil, fmt.Errorf("model review ended without a submission")
-		}
-		structured = json.RawMessage(result.Terminal.Arguments)
-	} else {
+	var requester loop.Requester = &loop.Direct{Session: sys.New()}
+	if role.Executor != "" && role.Executor != "native" {
 		home, e := os.UserHomeDir()
 		if e != nil {
 			return role.Model, nil, e
@@ -139,42 +128,112 @@ func modelReview(ctx context.Context, repo, instructions, input string) (string,
 			return role.Model, nil, e
 		}
 		defer session.Close()
-		result, e := session.Round(ctx, executor.Input{})
-		if e != nil {
-			return role.Model, nil, e
-		}
-		if result.Ending != executor.EndFinish {
-			return role.Model, nil, fmt.Errorf("model review did not finish")
-		}
-		if len(result.Structured) == 0 {
-			return role.Model, nil, fmt.Errorf("model review missing structured output")
-		}
-		structured = result.Structured
+		requester = &executorReview{session: session}
 	}
+	violations, err := runReview(ctx, provider.Role{Provider: role.Provider, Model: role.Model, Effort: role.Effort}, instructions, input, requester)
+	return role.Model, violations, err
+}
+
+type executorReview struct {
+	session executor.Session
+	turns   int
+}
+
+func (r *executorReview) Request(ctx context.Context, req loop.Request) (*provider.Response, []any, error) {
+	var in executor.Input
+	if r.turns > 0 {
+		in.Feedback = req.Input[len(req.Input)-1].(map[string]any)["content"].(string)
+	}
+	result, err := r.session.Round(ctx, in)
+	if err != nil {
+		return nil, nil, err
+	}
+	if result.Ending != executor.EndFinish {
+		return nil, nil, fmt.Errorf("model review did not finish")
+	}
+	r.turns++
+	response := &provider.Response{}
+	if len(result.Structured) != 0 {
+		response.Items = []map[string]any{{"type": "function_call", "name": "submit_review", "call_id": fmt.Sprintf("review_%d", r.turns), "arguments": string(result.Structured)}}
+	}
+	return response, req.Input, nil
+}
+
+func runReview(ctx context.Context, role provider.Role, instructions, input string, requester loop.Requester) ([]string, error) {
+	var schema any
+	_ = json.Unmarshal([]byte(reviewSchema), &schema)
+	var submission, previous string
+	var violations []string
+	var problem error
+	g := loop.GoalLoop{
+		Round: loop.Round{
+			Owner: "review", Role: role, Instructions: instructions + " Submit the violations array using submit_review.",
+			Definitions: []any{map[string]any{"type": "function", "name": "submit_review", "description": "Submit the review findings", "parameters": schema}},
+			Terminal:    []string{"submit_review"},
+		},
+		Intent: input, Requester: requester,
+		Hooks: loop.Hooks{
+			AfterResponse: func(_ context.Context, resp *provider.Response, _ []any) error {
+				submission = ""
+				for _, call := range tools.Calls(resp.Items) {
+					if call.Name == "submit_review" {
+						submission = call.Arguments
+					}
+				}
+				return nil
+			},
+		},
+		Goal: func(context.Context) ([]string, error) {
+			if problem != nil && submission == previous {
+				return nil, problem
+			}
+			previous = submission
+			if submission == "" {
+				problem = fmt.Errorf("model review ended without a submission: missing structured output")
+			} else {
+				violations, problem = decodeReview([]byte(submission))
+			}
+			if problem != nil {
+				return []string{problem.Error()}, nil
+			}
+			return nil, nil
+		},
+	}
+	result, err := g.Run(ctx, []any{map[string]any{"type": "message", "role": "user", "content": input}})
+	if err != nil {
+		return nil, err
+	}
+	if result.Outcome != loop.GoalReached {
+		return nil, problem
+	}
+	return violations, nil
+}
+
+func decodeReview(structured []byte) ([]string, error) {
 	var output struct {
 		Violations *[]*string `json:"violations"`
 	}
 	decoder := json.NewDecoder(bytes.NewReader(structured))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&output); err != nil {
-		return role.Model, nil, fmt.Errorf("unreadable model response: %w", err)
+		return nil, fmt.Errorf("unreadable model response: %w", err)
 	}
 	var trailing any
 	if err := decoder.Decode(&trailing); err != io.EOF {
 		if err == nil {
-			return role.Model, nil, fmt.Errorf("unreadable model response: trailing JSON value")
+			return nil, fmt.Errorf("unreadable model response: trailing JSON value")
 		}
-		return role.Model, nil, fmt.Errorf("unreadable model response: %w", err)
+		return nil, fmt.Errorf("unreadable model response: %w", err)
 	}
 	if output.Violations == nil {
-		return role.Model, nil, fmt.Errorf("model response missing violations")
+		return nil, fmt.Errorf("model response missing violations")
 	}
 	violations := make([]string, 0, len(*output.Violations))
 	for _, line := range *output.Violations {
 		if line == nil {
-			return role.Model, nil, fmt.Errorf("model response contains a non-string violation")
+			return nil, fmt.Errorf("model response contains a non-string violation")
 		}
 		violations = append(violations, *line)
 	}
-	return role.Model, violations, nil
+	return violations, nil
 }

@@ -44,7 +44,7 @@ func TestExecutorReviewResults(t *testing.T) {
 if [ "$1" = --version ]; then echo '%s (Claude Code)'; exit; fi
 if [ "$1" = auth ]; then echo '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"max"}'; exit; fi
 sid=''
-while [ "$#" -gt 0 ]; do if [ "$1" = --session-id ]; then sid="$2"; break; fi; shift; done
+while [ "$#" -gt 0 ]; do if [ "$1" = --session-id ] || [ "$1" = --resume ]; then sid="$2"; break; fi; shift; done
 cat >/dev/null
 printf '{"type":"system","subtype":"init","apiKeySource":"none","permissionMode":"acceptEdits","mcp_servers":[],"cwd":"%%s","session_id":"%%s"}\n' "$PWD" "$sid"
 printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%%s","result":"done","terminal_reason":"completed","stop_reason":"end_turn","structured_output":%s}\n' "$sid"

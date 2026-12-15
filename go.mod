@@ -5,7 +5,7 @@ go 1.27.2
 require (
 	github.com/KogenAI/kogen-coordinator v0.0.0-20261214163701-58c78d64fa5a
 	github.com/KogenAI/kogen-executor v0.0.0-20261214134457-a99a354cefa1
-	github.com/KogenAI/kogen-loop v0.0.0-20261111104243-16bc90355dfb
+	github.com/KogenAI/kogen-loop v0.0.0-20261215171823-6258bd797320
 	gopkg.in/yaml.v3 v3.0.1
 )
 

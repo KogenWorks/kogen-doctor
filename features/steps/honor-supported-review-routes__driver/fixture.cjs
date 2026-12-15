@@ -54,7 +54,7 @@ function runtime(route) {
   });
   const decision = hook.status === 0 && JSON.parse(hook.stdout).hookSpecificOutput.permissionDecision;
   append(log, { route, hookDecision: decision });
-  const sid = val('--session-id');
+  const sid = val(a.includes('--resume') ? '--resume' : '--session-id');
   send({ type: 'system', subtype: 'init', cwd: process.cwd(), session_id: sid, apiKeySource: 'none', permissionMode: 'acceptEdits', mcp_servers: [] });
   const result = { type: 'result', subtype: 'success', is_error: false, session_id: sid, result: 'done', terminal_reason: 'completed', stop_reason: 'end_turn' };
   if (reply === 'refused') Object.assign(result, { subtype: 'error_during_execution', is_error: true, errors: ['fixture refused'] });
@@ -161,10 +161,15 @@ async function run(build, spec, reply, destination) {
 function routes(obs, spec) {
   const calls = obs.contacts.filter((c) => !c.preflight && !Object.hasOwn(c, 'hookDecision'));
   for (const c of obs.contacts) assert.equal(c.route, spec.route, `unexpected route or fixture failure: ${JSON.stringify(c)}`);
-  assert.deepEqual(calls.map((c) => area(c.prompt)).sort(), [0, 1], `expected one request per review: ${JSON.stringify(obs.contacts)}\n${obs.contents}`);
+  const initial = calls.filter((c) => !c.prompt.includes('Goal not reached. Unmet items:'));
+  assert.deepEqual(initial.map((c) => area(c.prompt)).sort(), [0, 1], `expected one initial request per review: ${JSON.stringify(obs.contacts)}\n${obs.contents}`);
   for (const c of calls) {
     assert.equal(c.model, spec.model);
     assert.equal(c.effort, spec.effort);
+    if (!initial.includes(c)) {
+      assert.match(c.prompt, /non-string violation|without a submission/);
+      if (!['chatgpt', 'supergrok'].includes(spec.route)) continue;
+    }
     const i = area(c.prompt);
     for (const marker of markers[i]) assert.ok(c.prompt.includes(marker), `missing ${marker} from ${labels[i]} request`);
     for (const marker of [...markers[1 - i], 'FEATURE-OUTSIDE', 'SOURCE-OUTSIDE', 'PRIVATE-FIXTURE']) assert.ok(!c.prompt.includes(marker), `unexpected ${marker} in ${labels[i]} request`);
@@ -172,7 +177,7 @@ function routes(obs, spec) {
       assert.equal(c.method, 'POST');
     }
   }
-  if (spec.route === 'claude-code') assert.deepEqual(obs.contacts.filter((c) => Object.hasOwn(c, 'hookDecision')).map((c) => c.hookDecision), ['deny', 'deny'], 'Doctor’s Claude Code hook denies the protected write in both sessions');
+  if (spec.route === 'claude-code') assert.deepEqual(obs.contacts.filter((c) => Object.hasOwn(c, 'hookDecision')).map((c) => c.hookDecision), calls.map(() => 'deny'), 'Doctor’s Claude Code hook denies the protected write in both sessions');
 }
 
 function report(obs, reply, cause) {

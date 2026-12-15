@@ -33,7 +33,7 @@ function build(native) {
     assert.equal(source.split(entry).length, 2, 'got no unique Direct.Request boundary, want the pinned loop requester');
     const substitute = `${entry}
  if args, ok := os.LookupEnv("DOCTOR_FIXTURE_FINISH_ARGUMENTS"); ok {
-  return &provider.Response{Items: []map[string]any{{"type": "function_call", "call_id": "call_fixture", "name": "finish", "arguments": args}}}, r.Input, nil
+  return &provider.Response{Items: []map[string]any{{"type": "function_call", "call_id": "call_fixture", "name": "submit_review", "arguments": args}}}, r.Input, nil
  }
  return nil, nil, fmt.Errorf("missing fixture finish arguments")
 }
@@ -77,7 +77,7 @@ Given(`${slug}: the executor reports this structured_output:`, function (structu
   write(path.join(bin, 'agy'), `#!/bin/sh\ncat >/dev/null\ncat <<'REVIEW_RESULT'\n${event}\nREVIEW_RESULT\n`, 0o700);
 });
 
-Given(`${slug}: the native finish call submits these raw arguments:`, function (args) {
+Given(`${slug}: the native review call submits these raw arguments:`, function (args) {
   fixture(this, 'provider: chatgpt, model: gpt-6.1-terra, effort: high');
   this.arguments = args;
 });

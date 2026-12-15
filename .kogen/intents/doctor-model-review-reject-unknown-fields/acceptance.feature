@@ -11,7 +11,7 @@ Feature: Reject unreadable structured review submissions
     Then doctor-model-review-reject-unknown-fields: Doctor makes no judgment, reporting "Review failed; no judgment was made: unreadable model response" and exiting 1
 
   Scenario: Reject a second JSON value
-    Given doctor-model-review-reject-unknown-fields: the native finish call submits these raw arguments:
+    Given doctor-model-review-reject-unknown-fields: the native review call submits these raw arguments:
       """
       {"violations":[]} {}
       """
@@ -19,7 +19,7 @@ Feature: Reject unreadable structured review submissions
     Then doctor-model-review-reject-unknown-fields: Doctor makes no judgment, reporting "Review failed; no judgment was made: unreadable model response" and exiting 1
 
   Scenario: Keep ordered findings with trailing whitespace
-    Given doctor-model-review-reject-unknown-fields: the native finish call submits these raw arguments:
+    Given doctor-model-review-reject-unknown-fields: the native review call submits these raw arguments:
       """
       {"violations":["a.feature: First finding","a.feature: Second finding"]}
 

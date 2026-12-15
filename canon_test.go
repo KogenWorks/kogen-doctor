@@ -21,7 +21,7 @@ func TestCanonReviewFailures(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(bin, "kogen-canon"), []byte("#!/bin/sh\n"+tc.script+"\n"), 0700); err != nil {
 				t.Fatal(err)
 			}
-			review := reviewCanon(repo, nil)
+			review := reviewCanon(t.Context(), repo, nil)
 			var report strings.Builder
 			renderCanon(&report, review)
 			if !strings.Contains(review.Problem, tc.problem) || !strings.Contains(review.CheckProblem, tc.checkProblem) || !strings.Contains(report.String(), "Review failed") || strings.Contains(report.String(), "reported no canon violations") {
@@ -44,7 +44,7 @@ exit 1
 	if err := os.WriteFile(filepath.Join(bin, "kogen-canon"), []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
-	got := reviewCanon(repo, nil).Checks
+	got := reviewCanon(t.Context(), repo, nil).Checks
 	want := []string{
 		"go-test-fixed-sleep c_test.go:4 fixed sleep outside a condition-checking loop",
 		"duplicate-code-block a.go:3 same block as b.go:3",

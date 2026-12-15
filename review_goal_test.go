@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/KogenAI/kogen-loop/loop"
 	"github.com/KogenAI/kogen-loop/provider"
+	"github.com/KogenAI/kogen-loop/sys"
 )
 
 type reviewRequests struct {
@@ -43,5 +45,21 @@ func TestReviewGoal(t *testing.T) {
 		} else if err != nil || len(got) != 1 || got[0] != "finding" {
 			t.Fatalf("corrected review: %v, %v", got, err)
 		}
+	}
+}
+
+type interruptedReview struct{ s *sys.Session }
+
+func (r interruptedReview) Request(ctx context.Context, _ loop.Request) (*provider.Response, []any, error) {
+	r.s.Interrupt("SIGINT")
+	return nil, nil, ctx.Err()
+}
+
+func TestReviewGoalInterrupt(t *testing.T) {
+	s := sys.New()
+	_, err := runReview(s.Context(), provider.Role{}, "review", "source", interruptedReview{s})
+	var in *sys.Interrupted
+	if !errors.As(err, &in) || in.ExitCode() != 130 {
+		t.Fatalf("got %v (%T), want SIGINT exit 130", err, err)
 	}
 }

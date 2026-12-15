@@ -49,7 +49,7 @@ func findFeatures(repo string, scope reviewScope) ([]featureFile, error) {
 	sort.Slice(features, func(i, j int) bool { return features[i].Path < features[j].Path })
 	return features, err
 }
-func reviewPrinciples(repo string, scope reviewScope) principlesReview {
+func reviewPrinciples(ctx context.Context, repo string, scope reviewScope) principlesReview {
 	var review principlesReview
 	readmePath := filepath.Join(repo, "README.md")
 	var readme []byte
@@ -88,7 +88,7 @@ func reviewPrinciples(repo string, scope reviewScope) principlesReview {
 	for _, f := range features {
 		fmt.Fprintf(&input, "\nFeature file %s:\n\n%s\n", f.Path, f.Text)
 	}
-	review.Model, review.Violations, err = modelReview(context.Background(), repo, reviewInstructions, input.String())
+	review.Model, review.Violations, err = modelReview(ctx, repo, reviewInstructions, input.String())
 	if err != nil {
 		review.Problem = err.Error()
 		review.ModelFailed = true

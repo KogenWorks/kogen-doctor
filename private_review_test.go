@@ -103,7 +103,15 @@ func TestIgnoreLookupFailureClosesReviews(t *testing.T) {
 		}
 	}
 	t.Setenv("PATH", bin)
-	for _, report := range []string{func() string { var b strings.Builder; renderReview(&b, reviewPrinciples(repo, nil)); return b.String() }(), func() string { var b strings.Builder; renderCanon(&b, reviewCanon(repo, nil)); return b.String() }()} {
+	for _, report := range []string{func() string {
+		var b strings.Builder
+		renderReview(&b, reviewPrinciples(t.Context(), repo, nil))
+		return b.String()
+	}(), func() string {
+		var b strings.Builder
+		renderCanon(&b, reviewCanon(t.Context(), repo, nil))
+		return b.String()
+	}()} {
 		if !strings.Contains(report, "Review failed; no judgment was made") {
 			t.Fatalf("report: %s", report)
 		}

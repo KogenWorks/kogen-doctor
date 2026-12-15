@@ -55,7 +55,7 @@ printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%%s"
 			if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
 				t.Fatal(err)
 			}
-			review := reviewPrinciples(repo, nil)
+			review := reviewPrinciples(t.Context(), repo, nil)
 			var b strings.Builder
 			renderReview(&b, review)
 			if (tc.problem != "" && (!strings.Contains(review.Problem, tc.problem) || !strings.Contains(b.String(), "Review failed; no judgment was made:"))) || (tc.problem == "" && (review.Problem != "" || !strings.Contains(b.String(), "reported no scenario"))) {
@@ -89,7 +89,7 @@ func TestNativeReviewRoleDoesNotStartClaude(t *testing.T) {
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\ntouch '"+marker+"'\nexit 1\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	review := reviewPrinciples(repo, nil)
+	review := reviewPrinciples(t.Context(), repo, nil)
 	if review.Problem == "" {
 		t.Fatalf("got clean review without login: %+v", review)
 	}
@@ -128,7 +128,7 @@ printf '%s\n' '{"event":"result","result":{"status":"SUCCESS","conversation_id":
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	r := reviewPrinciples(repo, nil)
+	r := reviewPrinciples(t.Context(), repo, nil)
 	if r.Problem != "" || r.Skipped != "" {
 		t.Fatalf("review: %+v", r)
 	}

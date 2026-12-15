@@ -22,7 +22,7 @@ type canonReview struct {
 
 var canonSummary = regexp.MustCompile(`^[^\s\p{Z}\x{0085}\x0b]+:[\s\p{Z}\x{0085}\x0b]*[0-9]+$`)
 
-func reviewCanon(repo string, scope reviewScope) canonReview {
+func reviewCanon(ctx context.Context, repo string, scope reviewScope) canonReview {
 	var review canonReview
 	rules, err := exec.Command("kogen-canon", "rules", repo, "--phase", "doctor").CombinedOutput()
 	if err != nil {
@@ -56,7 +56,7 @@ func reviewCanon(repo string, scope reviewScope) canonReview {
 		review.Problem = "reading repository source: " + err.Error()
 		return review
 	}
-	_, review.Violations, err = modelReview(context.Background(), repo, "Review the repository source against the canon rules. Report each violation with its rule ID and source file and line. Do not report compliant code. Return an empty violations array if there are none.", input.String())
+	_, review.Violations, err = modelReview(ctx, repo, "Review the repository source against the canon rules. Report each violation with its rule ID and source file and line. Do not report compliant code. Return an empty violations array if there are none.", input.String())
 	if err != nil {
 		review.Problem = err.Error()
 		review.ModelFailed = true

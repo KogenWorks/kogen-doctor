@@ -27,7 +27,7 @@ func TestReviewPrinciplesFailures(t *testing.T) {
 		if models != "" {
 			writeFiles(t, repo, map[string]string{".kogen/models.yaml": models})
 		}
-		review := reviewPrinciples(repo, nil)
+		review := reviewPrinciples(t.Context(), repo, nil)
 		if !strings.Contains(review.Problem, "review") {
 			t.Fatalf("%+v", review)
 		}
@@ -38,7 +38,7 @@ func TestReviewPrinciplesSkipped(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			repo := t.TempDir()
 			writeFiles(t, repo, files)
-			review := reviewPrinciples(repo, nil)
+			review := reviewPrinciples(t.Context(), repo, nil)
 			if review.Skipped == "" || review.Problem != "" {
 				t.Fatalf("%+v", review)
 			}
@@ -87,7 +87,7 @@ func TestReviewPrinciplesDoesNotFollowReadmeSymlink(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			review := reviewPrinciples(root, nil)
+			review := reviewPrinciples(t.Context(), root, nil)
 			if review.Skipped != "no README.md with Room principles" || review.Problem != "" {
 				t.Fatalf("unexpected review: %+v", review)
 			}

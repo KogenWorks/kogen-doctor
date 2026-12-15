@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/KogenAI/kogen-loop/sys"
 	"gopkg.in/yaml.v3"
 	"io"
 	"os"
@@ -273,8 +274,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 	for _, c := range checks {
 		results = append(results, runCheck(context.Background(), repo, c))
 	}
-	review := reviewPrinciples(repo, scope)
-	canon := reviewCanon(repo, scope)
+	session := sys.New()
+	stop := session.WatchSignals()
+	review := reviewPrinciples(session.Context(), repo, scope)
+	var canon canonReview
+	if session.Err() == nil {
+		canon = reviewCanon(session.Context(), repo, scope)
+	}
+	stop()
+	if in, ok := session.Err().(*sys.Interrupted); ok {
+		return fail(in.ExitCode(), in.Error())
+	}
 	roleProblem := false
 	if review.Skipped != "" && canon.Problem != "" {
 		if _, roleErr := reviewRole(repo); roleErr != nil {

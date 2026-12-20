@@ -9,11 +9,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
-	"unicode"
-	"unicode/utf8"
 )
 
 type check struct {
@@ -27,6 +26,8 @@ type checkResult struct {
 	Output   string
 }
 
+var kogenCredo = regexp.MustCompile(`:kogen_credo(?:[^\pL\pN_]|$)`)
+
 func checksForRepo(repo string, declared []check) []check {
 	for _, c := range declared {
 		if c.Name == "credo" {
@@ -37,130 +38,10 @@ func checksForRepo(repo string, declared []check) []check {
 	if err != nil {
 		return declared
 	}
-	var quote, sigil string
-	var raw bool
-	type interpolation struct {
-		quote, sigil string
-		raw          bool
-		depth        int
-	}
-	var stack []interpolation
-	for _, line := range strings.Split(string(data), "\n") {
-		for i := 0; i < len(line); i++ {
-			c := line[i]
-			if (sigil != "" && !raw || quote != "") && strings.HasPrefix(line[i:], "#{") {
-				stack = append(stack, interpolation{quote, sigil, raw, 1})
-				quote, sigil = "", ""
-				i++
-				continue
-			}
-			if sigil != "" {
-				if c == '\\' && !raw {
-					i++
-				} else if strings.HasPrefix(line[i:], sigil) && (len(sigil) != 3 || strings.Trim(line[:i], " \t") == "") {
-					i += len(sigil) - 1
-					sigil = ""
-				}
-				continue
-			}
-			if quote != "" {
-				if c == '\\' {
-					i++
-				} else if strings.HasPrefix(line[i:], quote) && (len(quote) != 3 || strings.Trim(line[:i], " \t") == "") {
-					i += len(quote) - 1
-					quote = ""
-				}
-				continue
-			}
-			if c == '?' && (i == 0 || !elixirNameRuneBefore(line[:i])) && i+1 < len(line) {
-				if len(stack) > 0 {
-					j := i + 1
-					if line[j] == '\\' && j+1 < len(line) {
-						j++
-					}
-					if line[j] == '{' || line[j] == '}' {
-						i = j
-						continue
-					}
-				}
-				if line[i+1] == '"' || line[i+1] == '\'' || line[i+1] == '#' || line[i+1] == '~' {
-					i++
-					continue
-				}
-				if line[i+1] == '\\' && i+2 < len(line) && (line[i+2] == '"' || line[i+2] == '\'' || line[i+2] == '#' || line[i+2] == '~') {
-					i += 2
-					continue
-				}
-			}
-			if c == '#' {
-				break
-			}
-			if len(stack) > 0 {
-				top := &stack[len(stack)-1]
-				if c == '{' {
-					top.depth++
-				}
-				if c == '}' {
-					top.depth--
-					if top.depth == 0 {
-						quote, sigil, raw = top.quote, top.sigil, top.raw
-						stack = stack[:len(stack)-1]
-					}
-					continue
-				}
-			}
-			if c == '~' && i+2 < len(line) && ((line[i+1] >= 'a' && line[i+1] <= 'z') || (line[i+1] >= 'A' && line[i+1] <= 'Z')) {
-				j := i + 2
-				if line[i+1] >= 'A' && line[i+1] <= 'Z' {
-					for j < len(line) && ((line[j] >= 'A' && line[j] <= 'Z') || (line[j] >= '0' && line[j] <= '9')) {
-						j++
-					}
-				}
-				if j == len(line) {
-					continue
-				}
-				open := line[j]
-				closers := map[byte]byte{'(': ')', '[': ']', '{': '}', '<': '>', '/': '/', '|': '|', '"': '"', '\'': '\''}
-				if close, ok := closers[open]; ok {
-					raw = line[i+1] >= 'A' && line[i+1] <= 'Z'
-					sigil = string(close)
-					i = j
-					if (open == '"' || open == '\'') && strings.HasPrefix(line[i:], strings.Repeat(string(open), 3)) {
-						sigil = strings.Repeat(string(close), 3)
-						i += 2
-					}
-					continue
-				}
-			}
-			if len(stack) == 0 && c == ':' && (i == 0 || line[i-1] != ':') && (strings.HasPrefix(line[i:], `:"kogen_credo"`) || strings.HasPrefix(line[i:], `:'kogen_credo'`)) {
-				return append(declared, check{Name: "credo", Run: "mix credo --strict --format oneline"})
-			}
-			if c == '"' || c == '\'' {
-				quote = line[i : i+1]
-				if strings.HasPrefix(line[i:], strings.Repeat(quote, 3)) {
-					quote = strings.Repeat(quote, 3)
-					i += 2
-				}
-				continue
-			}
-			const atom = ":kogen_credo"
-			if len(stack) == 0 && strings.HasPrefix(line[i:], atom) && (i == 0 || line[i-1] != ':') {
-				rest := line[i+len(atom):]
-				r, _ := utf8.DecodeRuneInString(rest)
-				if len(rest) == 0 || !elixirNameRune(r) {
-					return append(declared, check{Name: "credo", Run: "mix credo --strict --format oneline"})
-				}
-			}
-		}
+	if kogenCredo.Match(data) {
+		return append(declared, check{Name: "credo", Run: "mix credo --strict --format oneline"})
 	}
 	return declared
-}
-func elixirNameRuneBefore(s string) bool {
-	r, _ := utf8.DecodeLastRuneInString(s)
-	return elixirNameRune(r)
-}
-func elixirNameRune(r rune) bool {
-	return unicode.In(r, unicode.L, unicode.Nl, unicode.Mn, unicode.Mc, unicode.Nd, unicode.Pc) || r == '@' || r == '?' || r == '!'
 }
 func runCheck(ctx context.Context, repo string, c check) checkResult {
 	cmd := exec.CommandContext(ctx, "sh", "-c", c.Run)

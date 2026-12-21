@@ -6,10 +6,12 @@ import (
 	"github.com/KogenAI/kogen-loop/sys"
 	"gopkg.in/yaml.v3"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -23,8 +25,16 @@ type checkResult struct {
 	Check    check
 	ExitCode int
 	Duration time.Duration
+	CPUTime  time.Duration
+	Cores    int
 	Output   string
 }
+
+const (
+	lowUtilisationFraction = 0.25
+	lowUtilisationMinWall  = 10 * time.Second
+	waitingLine            = "Waiting: low utilisation, so the command mostly waited instead of computing. Look for: a process-global resource that forces a serial chain; a small fixed pool of helpers or connections in front of many concurrent cases; a pool smaller than the concurrency limit; fixed sleeps or polled locks (measure wait against hold before replacing them)."
+)
 
 var kogenCredo = regexp.MustCompile(`:kogen_credo(?:[^\pL\pN_]|$)`)
 
@@ -50,7 +60,10 @@ func runCheck(ctx context.Context, repo string, c check) checkResult {
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	start := time.Now()
 	output, err := cmd.CombinedOutput()
-	result := checkResult{Check: c, Duration: time.Since(start), Output: string(output)}
+	result := checkResult{Check: c, Duration: time.Since(start), Cores: runtime.NumCPU(), Output: string(output)}
+	if cmd.ProcessState != nil {
+		result.CPUTime = cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime()
+	}
 	if err != nil {
 		result.ExitCode = -1
 		if exit, ok := err.(*exec.ExitError); ok {
@@ -67,6 +80,13 @@ func renderReport(repo string, start time.Time, results []checkResult, review *p
 	passed := 0
 	for _, r := range results {
 		fmt.Fprintf(&b, "## %s\n\nCommand: `%s`\n\nExit code: %d\n\nDuration: %.3f seconds\n\n", r.Check.Name, r.Check.Run, r.ExitCode, r.Duration.Seconds())
+		if r.CPUTime > 0 && r.Duration > 0 && r.Cores > 0 {
+			utilisation := r.CPUTime.Seconds() / (r.Duration.Seconds() * float64(r.Cores))
+			fmt.Fprintf(&b, "Utilisation: %.0f%% (%.1f CPU seconds in %.1f seconds on %d cores)\n\n", math.Round(utilisation*100), r.CPUTime.Seconds(), r.Duration.Seconds(), r.Cores)
+			if utilisation < lowUtilisationFraction && r.Duration >= lowUtilisationMinWall {
+				fmt.Fprintf(&b, "%s\n\n", waitingLine)
+			}
+		}
 		if r.ExitCode == 0 {
 			passed++
 		} else {

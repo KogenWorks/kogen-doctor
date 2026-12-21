@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -260,5 +261,182 @@ func TestChecksForRepo(t *testing.T) {
 				t.Fatalf("checks = %+v, want %+v", got, tc.want)
 			}
 		})
+	}
+}
+func TestReportUtilisation(t *testing.T) {
+	const wantWaiting = "Waiting: low utilisation, so the command mostly waited instead of computing. Look for: a process-global resource that forces a serial chain; a small fixed pool of helpers or connections in front of many concurrent cases; a pool smaller than the concurrency limit; fixed sleeps or polled locks (measure wait against hold before replacing them)."
+	for _, tc := range []struct {
+		name     string
+		result   checkResult
+		wantUtil string
+		wantWait bool
+		wantPass string
+	}{
+		{
+			name: "below 25% under 10s",
+			result: checkResult{
+				Check:    check{Name: "short", Run: "sleep 1"},
+				ExitCode: 0,
+				Duration: 9900 * time.Millisecond,
+				CPUTime:  100 * time.Millisecond,
+				Cores:    4,
+			},
+			wantUtil: "Utilisation: 0% (0.1 CPU seconds in 9.9 seconds on 4 cores)",
+			wantWait: false,
+			wantPass: "passed 1 of 1\n",
+		},
+		{
+			name: "below 25% at 10s",
+			result: checkResult{
+				Check:    check{Name: "exact", Run: "sleep 10"},
+				ExitCode: 0,
+				Duration: 10 * time.Second,
+				CPUTime:  2 * time.Second,
+				Cores:    4,
+			},
+			wantUtil: "Utilisation: 5% (2.0 CPU seconds in 10.0 seconds on 4 cores)",
+			wantWait: true,
+			wantPass: "passed 1 of 1\n",
+		},
+		{
+			name: "below 25% above 10s",
+			result: checkResult{
+				Check:    check{Name: "long", Run: "sleep 12"},
+				ExitCode: 0,
+				Duration: 12 * time.Second,
+				CPUTime:  2400 * time.Millisecond,
+				Cores:    4,
+			},
+			wantUtil: "Utilisation: 5% (2.4 CPU seconds in 12.0 seconds on 4 cores)",
+			wantWait: true,
+			wantPass: "passed 1 of 1\n",
+		},
+		{
+			name: "at 25% at 10s",
+			result: checkResult{
+				Check:    check{Name: "boundary", Run: "work"},
+				ExitCode: 0,
+				Duration: 10 * time.Second,
+				CPUTime:  10 * time.Second,
+				Cores:    4,
+			},
+			wantUtil: "Utilisation: 25% (10.0 CPU seconds in 10.0 seconds on 4 cores)",
+			wantWait: false,
+			wantPass: "passed 1 of 1\n",
+		},
+		{
+			name: "above 25% above 10s",
+			result: checkResult{
+				Check:    check{Name: "busy", Run: "work"},
+				ExitCode: 0,
+				Duration: 12 * time.Second,
+				CPUTime:  24 * time.Second,
+				Cores:    4,
+			},
+			wantUtil: "Utilisation: 50% (24.0 CPU seconds in 12.0 seconds on 4 cores)",
+			wantWait: false,
+			wantPass: "passed 1 of 1\n",
+		},
+		{
+			name: "zero cpu time",
+			result: checkResult{
+				Check:    check{Name: "zero", Run: "true"},
+				ExitCode: 0,
+				Duration: 15 * time.Second,
+				CPUTime:  0,
+				Cores:    4,
+			},
+			wantUtil: "",
+			wantWait: false,
+			wantPass: "passed 1 of 1\n",
+		},
+		{
+			name: "failing check exit 3",
+			result: checkResult{
+				Check:    check{Name: "bad", Run: "sleep 10; echo boom; exit 3"},
+				ExitCode: 3,
+				Duration: 10 * time.Second,
+				CPUTime:  500 * time.Millisecond,
+				Cores:    4,
+				Output:   "boom\n",
+			},
+			wantUtil: "Utilisation: 1% (0.5 CPU seconds in 10.0 seconds on 4 cores)",
+			wantWait: true,
+			wantPass: "passed 0 of 1\n",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			report := renderReport("repo", time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), []checkResult{tc.result}, nil)
+			if !strings.HasSuffix(report, tc.wantPass) {
+				t.Fatalf("got report %q, want suffix %q", report, tc.wantPass)
+			}
+			var lines []string
+			for _, line := range strings.Split(report, "\n") {
+				if line != "" {
+					lines = append(lines, line)
+				}
+			}
+			durIdx := -1
+			for i, line := range lines {
+				if strings.HasPrefix(line, "Duration: ") {
+					durIdx = i
+					break
+				}
+			}
+			if durIdx == -1 {
+				t.Fatalf("missing Duration line in report:\n%s", report)
+			}
+			if tc.wantUtil == "" {
+				if strings.Contains(report, "Utilisation:") {
+					t.Fatalf("got unexpected Utilisation line in report:\n%s", report)
+				}
+				if strings.Contains(report, "Waiting:") {
+					t.Fatalf("got unexpected Waiting line in report:\n%s", report)
+				}
+				return
+			}
+			if durIdx+1 >= len(lines) || lines[durIdx+1] != tc.wantUtil {
+				got := ""
+				if durIdx+1 < len(lines) {
+					got = lines[durIdx+1]
+				}
+				t.Fatalf("utilisation line = %q, want %q", got, tc.wantUtil)
+			}
+			if tc.wantWait {
+				if durIdx+2 >= len(lines) || lines[durIdx+2] != wantWaiting {
+					got := ""
+					if durIdx+2 < len(lines) {
+						got = lines[durIdx+2]
+					}
+					t.Fatalf("waiting line = %q, want %q", got, wantWaiting)
+				}
+			} else if strings.Contains(report, "Waiting:") {
+				t.Fatalf("got unexpected Waiting line in report:\n%s", report)
+			}
+		})
+	}
+}
+func TestRunCheckCPU(t *testing.T) {
+	repo := t.TempDir()
+	wantCores := runtime.NumCPU()
+	nap := runCheck(context.Background(), repo, check{Name: "nap", Run: "sleep 1"})
+	if nap.ExitCode != 0 {
+		t.Fatalf("sleep exit code = %d, want 0", nap.ExitCode)
+	}
+	if nap.CPUTime >= 500*time.Millisecond {
+		t.Fatalf("sleep CPU time = %v, want < 500ms", nap.CPUTime)
+	}
+	if nap.Cores != wantCores {
+		t.Fatalf("sleep cores = %d, want %d", nap.Cores, wantCores)
+	}
+	spin := runCheck(context.Background(), repo, check{Name: "spin", Run: "i=0; while [ $i -lt 200000 ]; do i=$((i+1)); done"})
+	if spin.ExitCode != 0 {
+		t.Fatalf("spin exit code = %d, want 0", spin.ExitCode)
+	}
+	if spin.CPUTime <= 0 {
+		t.Fatalf("spin CPU time = %v, want > 0", spin.CPUTime)
+	}
+	if spin.Cores != wantCores {
+		t.Fatalf("spin cores = %d, want %d", spin.Cores, wantCores)
 	}
 }

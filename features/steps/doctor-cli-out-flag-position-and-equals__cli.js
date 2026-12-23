@@ -19,37 +19,31 @@ function build(directory) {
 
 function fixture(directory) {
   const repo = path.join(directory, 'repo');
-  const bin = path.join(directory, 'bin');
   fs.mkdirSync(path.join(repo, '.kogen'), { recursive: true });
-  fs.mkdirSync(bin);
-  fs.writeFileSync(path.join(repo, '.kogen/project.yaml'), 'commands:\n  checks:\n    - name: ok\n      run: "true"\n');
   fs.writeFileSync(path.join(repo, '.kogen/models.yaml'), 'models: [\n');
-  fs.writeFileSync(path.join(repo, 'README.md'), '# Fixture principles\n');
-  fs.writeFileSync(path.join(repo, 'a.go'), 'package fixture\n');
-  fs.writeFileSync(path.join(repo, 'outside.feature'), 'Feature: Outside the selected path\n');
-  fs.writeFileSync(path.join(bin, 'kogen-canon'), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
-  return { directory, repo, bin, out: path.join(directory, 'report.md') };
+  fs.writeFileSync(path.join(repo, 'a.go'), 'a'.repeat(200000));
+  fs.writeFileSync(path.join(repo, 'outside.go'), 'b'.repeat(200000));
+  return { directory, repo, out: path.join(directory, 'report.md') };
 }
 
 function run(binary, input, args) {
   const result = spawnSync(binary, [input.repo, ...args.map(arg => arg.replaceAll('outFile', input.out))], {
     cwd: input.directory,
-    env: { PATH: [input.bin, '/usr/bin', '/bin'].join(path.delimiter) },
+    env: { PATH: ['/usr/bin', '/bin'].join(path.delimiter) },
     encoding: 'utf8',
   });
   if (result.error) throw result.error;
   return result;
 }
 
-function writtenReport(input, result, scopeNotice) {
-  assert.equal(result.status, 0, `doctor exit: got ${result.status}, want 0; stderr: ${result.stderr}`);
+function writtenReport(input, result, failure, lastLine) {
+  assert.equal(result.status, 1, `doctor exit: got ${result.status}, want 1; stderr: ${result.stderr}`);
   assert.equal(result.stdout, '', 'the report must go to the requested file, not stdout');
   assert.equal(result.stderr, '');
   const report = fs.readFileSync(input.out, 'utf8');
-  assert.ok(report.startsWith(`# Checks for ${input.repo} — `), 'the output file must contain the fixture report');
-  assert.ok(report.endsWith('passed 1 of 1\n'), 'the report must include the passing check summary');
-  const principles = report.split(/^## /m).find(section => section.startsWith('Scenario review\n'));
-  if (!principles?.includes(scopeNotice)) throw new Error(`Scenario review did not contain: ${scopeNotice}`);
+  assert.ok(report.split('\n')[0].includes(input.repo), 'the output file must contain the fixture report');
+  assert.ok(report.includes(failure), `the report did not contain: ${failure}`);
+  if (!report.endsWith(`\n${lastLine}\n`)) throw new Error(`the report did not end with: ${lastLine}`);
 }
 
 if (require.main === module) {
@@ -58,7 +52,7 @@ if (require.main === module) {
     const binary = build(directory);
     const input = fixture(directory);
     const paths = process.argv[2] === 'selected' ? ['a.go'] : [];
-    writtenReport(input, run(binary, input, [...paths, '--out', 'outFile']), 'Not run: no Gherkin feature files.');
+    writtenReport(input, run(binary, input, [...paths, '--out', 'outFile']), 'Review failed; no judgment was made:', 'reviewed 0 of 1 parts');
   } catch (error) {
     process.stderr.write(`${error.message}\n`);
     process.exitCode = 1;
@@ -70,7 +64,7 @@ if (require.main === module) {
   let buildDirectory;
   let binary;
 
-  Given(prefix + 'a built doctor and a repository with a passing check, a.go and an outside feature', function () {
+  Given(prefix + 'a built doctor and a repository without a usable review role, with a.go and an outside source file that need a part each', function () {
     if (!binary) {
       buildDirectory = temporary();
       binary = build(buildDirectory);
@@ -83,8 +77,8 @@ if (require.main === module) {
     this.outResult = run(binary, this.outFixture, args.split(' '));
   });
 
-  Then(prefix + 'the report is written only to outFile and its Scenario review contains {string}', function (scopeNotice) {
-    writtenReport(this.outFixture, this.outResult, scopeNotice);
+  Then(prefix + 'the report is written only to outFile and says {string} and {string}', function (failure, lastLine) {
+    writtenReport(this.outFixture, this.outResult, failure, lastLine);
   });
 
   Then(prefix + 'doctor exits with code 2 and prints only this usage line to stderr:', function (line) {

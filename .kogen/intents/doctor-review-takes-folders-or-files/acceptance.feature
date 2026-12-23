@@ -25,23 +25,23 @@ Feature: Review only the folders or files named after the repository
     When doctor-review-takes-folders-or-files: I run the doctor on the repository with the paths "a.go sub/c.go"
     Then doctor-review-takes-folders-or-files: the model received the contents of "a.go, sub/c.go" and of no other file
 
-  Scenario: A folder limits the review of Gherkin features too
+  Scenario: Gherkin features in a named folder are not sent
     Given doctor-review-takes-folders-or-files: a repository with these files:
       | path               | text                         |
       | docs/one.feature   | Feature: Token docs one      |
-      | specs/two.feature  | Feature: Token specs two     |
+      | docs/code.go       | package docs // docs token   |
       | src/code.go        | package src // code token    |
     When doctor-review-takes-folders-or-files: I run the doctor on the repository with the paths "docs"
-    Then doctor-review-takes-folders-or-files: the model received the contents of "docs/one.feature" and of no other file
+    Then doctor-review-takes-folders-or-files: the model received the contents of "docs/code.go" and of no other file
 
-  Scenario: Without paths every file is reviewed
+  Scenario: Without paths every source file is reviewed
     Given doctor-review-takes-folders-or-files: a repository with these files:
       | path             | text                          |
       | a.go             | package a // whole token a    |
       | pkg/b.go         | package b // whole token b    |
       | docs/x.feature   | Feature: Token whole x        |
     When doctor-review-takes-folders-or-files: I run the doctor on the repository with the paths ""
-    Then doctor-review-takes-folders-or-files: the model received the contents of "a.go, pkg/b.go, docs/x.feature" and of no other file
+    Then doctor-review-takes-folders-or-files: the model received the contents of "a.go, pkg/b.go" and of no other file
 
   Scenario: A path that does not exist stops doctor before any model call
     Given doctor-review-takes-folders-or-files: a repository with these files:
@@ -54,4 +54,4 @@ Feature: Review only the folders or files named after the repository
   Scenario: A folder of many files is still reviewed with a bounded number of model requests
     Given doctor-review-takes-folders-or-files: repositories with 10 and 100 source files under "pkg"
     When doctor-review-takes-folders-or-files: I run the doctor on both repositories with the paths "pkg"
-    Then doctor-review-takes-folders-or-files: each run sent every file under "pkg" using at most 2 model requests
+    Then doctor-review-takes-folders-or-files: each run sent every file under "pkg" using at most 1 model requests

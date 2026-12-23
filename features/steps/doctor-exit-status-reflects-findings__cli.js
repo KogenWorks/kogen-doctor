@@ -8,7 +8,6 @@ const { spawnSync } = require('node:child_process');
 
 const prefix = 'doctor-exit-status-reflects-findings: ';
 const slow = { timeout: 110000 };
-const passedLine = /^passed \d+ of \d+$/;
 let buildDir;
 let binary;
 let claudeVersion;
@@ -25,7 +24,7 @@ const answers = JSON.parse(fs.readFileSync(path.join(__dirname, 'answers.json'),
 fs.appendFileSync(path.join(__dirname, 'prompts.jsonl'), JSON.stringify(prompt) + '\n');
 if (answers.fail) process.exit(3);
 const session = args[args.indexOf('--session-id') + 1];
-const violations = prompt.includes('FIXTURE-RULE') ? answers.canon : answers.principles;
+const violations = answers.violations;
 const out = (event) => process.stdout.write(JSON.stringify(event) + '\n');
 out({ type: 'system', subtype: 'init', cwd: process.cwd(), session_id: session, mcp_servers: [], model: 'claude-haiku-5-5', permissionMode: 'acceptEdits', apiKeySource: 'none', claude_code_version: '__VERSION__', uuid: '00000000-0000-4000-8000-000000000001' });
 out({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, session_id: session, result: 'done', terminal_reason: 'completed', stop_reason: 'end_turn', permission_denials: [], structured_output: { violations } });
@@ -43,35 +42,12 @@ function go(args) {
   return result.stdout.trim();
 }
 
-function installCanon(world, { rules, findings = [], stderr = '', code }) {
-  const summary = `fixture-check: ${findings.length}`;
-  const script = `#!${process.execPath}
-const command = process.argv[2];
-if (command === 'rules') process.stdout.write(${JSON.stringify(rules)});
-if (command === 'check') {
-  process.stdout.write(${JSON.stringify([...findings, summary].join('\n') + '\n')});
-  process.stderr.write(${JSON.stringify(stderr)});
-  process.exitCode = ${code};
-}
-`;
-  put(world.bin, 'kogen-canon', script, 0o755);
-}
-
-const rule = 'FIXTURE-RULE: keep side effects out of init.\n';
-
 function describe(world) {
   return `exit ${world.result.status}\n${world.report}\n${world.result.stderr}`;
 }
 
 function headings(report) {
   return report.split('\n').filter((line) => line.startsWith('## ')).map((line) => line.slice(3));
-}
-
-function causeLine(world) {
-  const lines = world.report.split('\n');
-  const at = lines.findIndex((line) => passedLine.test(line));
-  assert.ok(at > 0, `report has no passed line:\n${describe(world)}`);
-  return lines[at - 1];
 }
 
 Given(`${prefix}Doctor is built`, slow, function () {
@@ -92,44 +68,19 @@ Given(`${prefix}a repository with a README, a feature file, a source file and a 
   this.bin = path.join(this.root, 'bin');
   this.home = path.join(this.root, 'home');
   this.program = path.join(this.home, '.kogen', 'claude-code', claudeVersion);
-  this.answers = { principles: [], canon: [] };
+  this.answers = { violations: [] };
   put(this.repo, '.kogen/models.yaml', 'models:\n  review: {executor: claude-code, model: claude-haiku-5-5, effort: low}\n');
   put(this.repo, 'README.md', '# Shop\n\n## Principles\n\nNo hard limits on time.\n');
   put(this.repo, 'work.feature', 'Feature: Work\n  Scenario: Stop at a deadline\n    Given a step\n');
   put(this.repo, 'main.go', 'package main\n\nfunc main() {}\n');
   put(this.program, 'claude', reviewProgram.replaceAll('__NODE__', process.execPath).replaceAll('__VERSION__', claudeVersion), 0o755);
-  // PATH holds only these tools, so an installed kogen-canon is never found.
+  // PATH holds only these tools.
   fs.mkdirSync(this.bin);
-  for (const tool of ['sh', 'touch', 'git']) {
+  for (const tool of ['sh', 'git']) {
     const found = spawnSync('sh', ['-c', `command -v ${tool}`], { encoding: 'utf8' });
     assert.equal(found.status, 0, `${tool} is not installed`);
     fs.symlinkSync(found.stdout.trim(), path.join(this.bin, tool));
   }
-});
-
-Given(`${prefix}the repository declares these checks:`, function (table) {
-  const checks = table.hashes().map((row) => ({ name: row.name, run: row.run }));
-  put(this.repo, '.kogen/project.yaml', JSON.stringify({ version: 1, commands: { checks } }) + '\n');
-});
-
-Given(`${prefix}kogen-canon has a rule and its check exits {int} without a finding`, function (code) {
-  installCanon(this, { rules: rule, code });
-});
-
-Given(`${prefix}kogen-canon has a rule and its check exits {int} with these findings:`, function (code, table) {
-  installCanon(this, { rules: rule, findings: table.raw().map((row) => row[0]), code });
-});
-
-Given(`${prefix}kogen-canon has a rule and its check exits {int} after writing {string} to standard error`, function (code, text) {
-  installCanon(this, { rules: rule, stderr: text + '\n', code });
-});
-
-Given(`${prefix}kogen-canon has no rules and its check exits {int} without a finding`, function (code) {
-  installCanon(this, { rules: '', code });
-});
-
-Given(`${prefix}kogen-canon is not on PATH`, function () {
-  assert.ok(!fs.existsSync(path.join(this.bin, 'kogen-canon')), 'the fixture installed kogen-canon');
 });
 
 Given(`${prefix}the review program fails every request`, function () {
@@ -137,11 +88,7 @@ Given(`${prefix}the review program fails every request`, function () {
 });
 
 Given(`${prefix}the model reports these violations:`, function (table) {
-  for (const row of table.hashes()) this.answers[row.review].push(row.violation);
-});
-
-Given(`${prefix}the repository go.mod declares the module {string}`, function (module) {
-  put(this.repo, 'go.mod', `module ${module}\n`);
+  for (const row of table.hashes()) this.answers.violations.push(row.violation);
 });
 
 function runDoctor(world, extra) {
@@ -177,39 +124,12 @@ Then(`${prefix}the review program was asked {int} time(s)`, function (count) {
   assert.equal(prompts.length, count, describe(this));
 });
 
-Then(`${prefix}the check that creates {string} ran`, function (file) {
-  assert.ok(fs.existsSync(path.join(this.repo, file)), describe(this));
-});
-
 Then(`${prefix}the report has these sections in this order:`, function (table) {
   assert.deepEqual(headings(this.report), table.raw().map((row) => row[0]), describe(this));
 });
 
 Then(`${prefix}the report contains {string}`, function (text) {
   assert.ok(this.report.includes(text), `want ${JSON.stringify(text)} in the report:\n${describe(this)}`);
-});
-
-Then(`${prefix}the report does not contain {string}`, function (text) {
-  assert.ok(!this.report.includes(text), `want no ${JSON.stringify(text)} in the report:\n${describe(this)}`);
-});
-
-Then(`${prefix}the Canon review section says the code review was not run because {string}`, function (reason) {
-  const section = this.report.split(/^## /m).find((part) => part.startsWith('Canon review\n'));
-  assert.ok(section, `report has no Canon review section:\n${describe(this)}`);
-  assert.match(section, /code review (was )?not run/i, describe(this));
-  assert.ok(section.includes(reason), `want ${JSON.stringify(reason)} in the section:\n${describe(this)}`);
-});
-
-Then(`${prefix}the line above the passed line names {string}`, function (cause) {
-  assert.ok(causeLine(this).includes(cause), `want ${cause} in ${JSON.stringify(causeLine(this))}\n${describe(this)}`);
-});
-
-Then(`${prefix}the line above the passed line names {int} of {string}`, function (count, cause) {
-  const line = causeLine(this);
-  // The status itself is a number too; it is not the number of a cause.
-  const causes = line.replace(/status\D*\d+/i, '').split(/[,;]/);
-  const named = causes.some((part) => part.includes(cause) && new RegExp(`\\b${count}\\b`).test(part));
-  assert.ok(named, `want ${count} of ${JSON.stringify(cause)} in ${JSON.stringify(line)}\n${describe(this)}`);
 });
 
 Then(`${prefix}the last line of the report is {string}`, function (line) {

@@ -37,23 +37,16 @@ const dir = path.join(__dirname, 'prompts');
 fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(path.join(dir, process.hrtime.bigint().toString() + '-' + process.pid + '.txt'), prompt);
 const answers = JSON.parse(fs.readFileSync(path.join(__dirname, 'answers.json'), 'utf8'));
-const lines = prompt.includes('CANON-RULE-ONE') ? answers.canon : answers.principles;
 const at = a.indexOf('--json-schema');
 if (at < 0) { console.error('fake claude: no --json-schema given'); process.exit(2); }
 const schema = JSON.parse(a[at + 1]);
 const structured = {};
 for (const [key, prop] of Object.entries(schema.properties || {})) {
-  if (prop.type === 'array' && prop.items && prop.items.type === 'string') structured[key] = lines;
-  else if (prop.type === 'string') structured[key] = lines.join('\n');
+  if (prop.type === 'array' && prop.items && prop.items.type === 'string') structured[key] = answers;
+  else if (prop.type === 'string') structured[key] = answers.join('\n');
 }
 out({ type: 'system', subtype: 'init', cwd: process.cwd(), session_id: sid, mcp_servers: [], model: 'claude-sonnet-5-5', permissionMode: 'acceptEdits', apiKeySource: 'none', claude_code_version: '__VERSION__', uuid: '00000000-0000-4000-8000-000000000001' });
 out({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, session_id: sid, result: 'done', terminal_reason: 'completed', stop_reason: 'end_turn', permission_denials: [], structured_output: structured });
-`;
-
-const fakeCanon = String.raw`#!__NODE__
-const a = process.argv.slice(2);
-if (a[0] === 'rules') console.log('CANON-RULE-ONE: keep marker files out of the repository');
-else if (a[0] === 'check') console.log('findings: 0');
 `;
 
 function put(dir, name, text) {
@@ -99,17 +92,14 @@ function builtBinary() {
 
 function runDoctor(world, repo, rootKind, paths, spelling) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-symlink-home-'));
-  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-symlink-path-'));
   const claudeDir = path.join(home, '.kogen', 'claude-code', pinnedVersion());
   put(claudeDir, 'claude', fakeClaude.replaceAll('__NODE__', process.execPath).replaceAll('__VERSION__', path.basename(claudeDir)));
   fs.chmodSync(path.join(claudeDir, 'claude'), 0o755);
-  put(claudeDir, 'answers.json', JSON.stringify(world.answers || { principles: [], canon: [] }));
-  put(bin, 'kogen-canon', fakeCanon.replaceAll('__NODE__', process.execPath));
-  fs.chmodSync(path.join(bin, 'kogen-canon'), 0o755);
+  put(claudeDir, 'answers.json', JSON.stringify(world.answers || []));
   const start = rootKind === 'symlink' ? repo.link : repo.physical;
   const base = spelling === 'symlink' ? repo.link : spelling === 'physical' ? repo.physical : null;
   const args = [start, ...paths.split(/\s+/).filter(Boolean).map(name => (base ? path.join(base, name) : name))];
-  const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, KOGEN_CLAUDE_CODE_URL: 'http://127.0.0.1:9' };
+  const env = { ...process.env, HOME: home, KOGEN_CLAUDE_CODE_URL: 'http://127.0.0.1:9' };
   delete env.OPENAI_API_KEY;
   const result = spawnSync(builtBinary(), args, { encoding: 'utf8', timeout: 100000, env, cwd: repo.root });
   assert.equal(result.error, undefined, `doctor did not run: ${result.error}`);
@@ -129,8 +119,8 @@ function runsOf(world, subject) {
   return [run];
 }
 
-function headers(run, kind) {
-  const expression = kind === 'feature' ? /^Feature file (.+):$/ : /^File (.+):$/;
+function headers(run) {
+  const expression = /^File (.+):$/;
   return run.prompts.flatMap(prompt => prompt.split('\n').map(line => expression.exec(line)).filter(Boolean).map(match => match[1])).sort();
 }
 
@@ -155,12 +145,12 @@ Given(`${prefix}: repositories with {int} and {int} feature files and source fil
   this.repos = [makeRepository(first), makeRepository(second)];
 });
 
-Given(`${prefix}: a fake Claude Code that answers the principles review with {string} and the canon review with {string}`, function (principles, canon) {
-  this.answers = { principles: [principles], canon: [canon] };
+Given(`${prefix}: a fake Claude Code that answers with {string}`, function (finding) {
+  this.answers = [finding];
 });
 
 Given(`${prefix}: a fake Claude Code that reports no violations`, function () {
-  this.answers = { principles: [], canon: [] };
+  this.answers = [];
 });
 
 When(`${prefix}: I run doctor on the physical root with the paths {string}`, function (paths) {
@@ -195,12 +185,8 @@ Then(`${prefix}: {string} made no Claude Code request`, function (subject) {
   for (const run of runsOf(this, subject)) assert.equal(run.prompts.length, 0, describe(run));
 });
 
-Then(`${prefix}: {string} reviewed exactly these feature files once each: {string}`, function (subject, names) {
-  for (const run of runsOf(this, subject)) assert.deepEqual(headers(run, 'feature'), list(names), describe(run));
-});
-
 Then(`${prefix}: {string} reviewed exactly these source files once each: {string}`, function (subject, names) {
-  for (const run of runsOf(this, subject)) assert.deepEqual(headers(run, 'source'), list(names), describe(run));
+  for (const run of runsOf(this, subject)) assert.deepEqual(headers(run), list(names), describe(run));
 });
 
 Then(`${prefix}: {string} sent nothing containing {string}`, function (subject, text) {
@@ -210,23 +196,19 @@ Then(`${prefix}: {string} sent nothing containing {string}`, function (subject, 
   }
 });
 
-Then(`${prefix}: the report of {string} shows the check {string} with exit code 0 and lists {string} and {string}`, function (subject, name, principles, canon) {
+Then(`${prefix}: the report of {string} lists {string}`, function (subject, finding) {
   for (const run of runsOf(this, subject)) {
-    const section = run.stdout.split(/^## /m).find(part => part.startsWith(`${name}\n`));
-    assert.ok(section && /Exit code: 0\n/.test(section), `check ${name} not reported as passing\n${describe(run)}`);
     const lines = run.stdout.split('\n').map(line => line.trim());
-    assert.ok(lines.includes(`- ${principles}`), `report does not list ${principles}\n${describe(run)}`);
-    assert.ok(lines.includes(`- ${canon}`), `report does not list ${canon}\n${describe(run)}`);
+    assert.ok(lines.includes(`- ${finding}`), `report does not list ${finding}\n${describe(run)}`);
   }
 });
 
-Then(`${prefix}: each run used at most {int} Claude Code requests and reviewed every file under {string}`, function (limit, folder) {
+Then(`${prefix}: each run used at most {int} Claude Code requests and reviewed every source file under {string}`, function (limit, folder) {
   for (const repo of this.repos) {
     for (const run of repo.runs) {
       assert.ok(run.prompts.length <= limit, `${repo.extra} files used ${run.prompts.length} Claude Code requests, bound ${limit}\n${describe(run)}`);
       for (let i = 1; i <= repo.extra; i++) {
-        assert.ok(headers(run, 'source').includes(`${folder}/f_${i}.go`), `${repo.extra} files: source ${i} not reviewed\n${describe(run)}`);
-        assert.ok(headers(run, 'feature').includes(`${folder}/f_${i}.feature`), `${repo.extra} files: feature ${i} not reviewed\n${describe(run)}`);
+        assert.ok(headers(run).includes(`${folder}/f_${i}.go`), `${repo.extra} files: source ${i} not reviewed\n${describe(run)}`);
       }
     }
   }

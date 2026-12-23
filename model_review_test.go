@@ -28,7 +28,7 @@ func TestReviewRoleLocalOverride(t *testing.T) {
 }
 func TestExecutorReviewResults(t *testing.T) {
 	repo := t.TempDir()
-	writeFiles(t, repo, map[string]string{"README.md": "## Principles\n", "a.feature": "Feature: A", ".kogen/models.yaml": "models:\n  review: {executor: claude-code, model: claude-haiku-5-5, effort: low}\n"})
+	writeFiles(t, repo, map[string]string{"a.go": "package a", ".kogen/models.yaml": "models:\n  review: {executor: claude-code, model: claude-haiku-5-5, effort: low}\n"})
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("KOGEN_CLAUDE_CODE_URL", "http://127.0.0.1:9")
@@ -55,30 +55,35 @@ printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%%s"
 			if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
 				t.Fatal(err)
 			}
-			review := reviewPrinciples(t.Context(), repo, nil)
-			var b strings.Builder
-			renderReview(&b, review)
-			if (tc.problem != "" && (!strings.Contains(review.Problem, tc.problem) || !strings.Contains(b.String(), "Review failed; no judgment was made:"))) || (tc.problem == "" && (review.Problem != "" || !strings.Contains(b.String(), "reported no scenario"))) {
-				t.Fatalf("review=%+v report=%s", review, b.String())
+			report, complete := reviewSource(t.Context(), repo, nil)
+			failed := strings.Contains(report, "Review failed; no judgment was made:")
+			clean := strings.Contains(report, "The model reported no violations.")
+			want := "reviewed 1 of 1 parts\n"
+			if tc.problem != "" {
+				want = "reviewed 0 of 1 parts\n"
 			}
-			if tc.name == "unknown property" && (review.Problem == "" || len(review.Violations) != 0 || review.Model != "claude-haiku-5-5" || !strings.Contains(b.String(), "Review failed; no judgment was made: unreadable model response")) {
-				t.Fatalf("got review=%+v report=%s; want failed review without findings", review, b.String())
+			if complete != (tc.problem == "") || failed != (tc.problem != "") || clean != (tc.problem == "") || !strings.Contains(report, tc.problem) || !strings.HasSuffix(report, want) {
+				t.Fatalf("got complete=%v report=%s; want problem %q", complete, report, tc.problem)
+			}
+			if !strings.Contains(report, "\nModel: claude-haiku-5-5\n") {
+				t.Fatalf("got report=%s; want the model named", report)
 			}
 		})
 	}
 }
 func TestMissingRoleWhenReviewsCannotRun(t *testing.T) {
-	repo := project(t, "commands:\n  checks:\n    - name: ok\n      run: 'true'\n")
+	repo := t.TempDir()
+	writeFiles(t, repo, map[string]string{"a.go": "package a"})
 	t.Setenv("PATH", t.TempDir())
 	var out, stderr bytes.Buffer
 	code := run([]string{repo}, &out, &stderr)
-	if code != 1 || !strings.Contains(out.String(), "Review failed; no judgment was made:") || !strings.Contains(out.String(), "missing review role") {
+	if code != 1 || !strings.Contains(out.String(), "Review failed; no judgment was made:") || strings.Count(out.String(), "missing review role") != 1 || !strings.HasSuffix(out.String(), "reviewed 0 of 1 parts\n") {
 		t.Fatalf("code=%d out=%s stderr=%s", code, out.String(), stderr.String())
 	}
 }
 func TestNativeReviewRoleDoesNotStartClaude(t *testing.T) {
 	repo := t.TempDir()
-	writeFiles(t, repo, map[string]string{"README.md": "## Principles\n", "a.feature": "Feature: A", ".kogen/models.yaml": "models:\n  review: {provider: chatgpt, model: gpt-6.1-terra, effort: high}\n"})
+	writeFiles(t, repo, map[string]string{"a.go": "package a", ".kogen/models.yaml": "models:\n  review: {provider: chatgpt, model: gpt-6.1-terra, effort: high}\n"})
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	bin := filepath.Join(home, ".kogen", "claude-code", claudecode.Version, "claude")
@@ -89,9 +94,9 @@ func TestNativeReviewRoleDoesNotStartClaude(t *testing.T) {
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\ntouch '"+marker+"'\nexit 1\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	review := reviewPrinciples(t.Context(), repo, nil)
-	if review.Problem == "" {
-		t.Fatalf("got clean review without login: %+v", review)
+	report, complete := reviewSource(t.Context(), repo, nil)
+	if complete || !strings.Contains(report, "Review failed; no judgment was made:") {
+		t.Fatalf("got clean review without login: %s", report)
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
 		t.Fatalf("Claude was started: %v", err)
@@ -116,7 +121,7 @@ func TestReviewRoleRequiresModelAndEffort(t *testing.T) {
 
 func TestAntigravityReviewUsesIsolatedWorkingDirectory(t *testing.T) {
 	repo := t.TempDir()
-	writeFiles(t, repo, map[string]string{"README.md": "## Principles\n", "a.feature": "Feature: A", ".kogen/models.yaml": "models:\n  review: {executor: antigravity, model: fixture, effort: low}\n", "outside.go": "private"})
+	writeFiles(t, repo, map[string]string{".kogen/models.yaml": "models:\n  review: {executor: antigravity, model: fixture, effort: low}\n", "outside.go": "private"})
 	bin := t.TempDir()
 	script := `#!/bin/sh
 if [ -e outside.go ] || [ -e .kogen/models.yaml ]; then exit 1; fi
@@ -128,8 +133,8 @@ printf '%s\n' '{"event":"result","result":{"status":"SUCCESS","conversation_id":
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	r := reviewPrinciples(t.Context(), repo, nil)
-	if r.Problem != "" || r.Skipped != "" {
-		t.Fatalf("review: %+v", r)
+	report, complete := reviewSource(t.Context(), repo, nil)
+	if !complete || !strings.HasSuffix(report, "reviewed 1 of 1 parts\n") {
+		t.Fatalf("review: %s", report)
 	}
 }

@@ -47,12 +47,6 @@ out({ type: 'system', subtype: 'init', cwd: process.cwd(), session_id: sid, mcp_
 out({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, session_id: sid, result: 'done', terminal_reason: 'completed', stop_reason: 'end_turn', permission_denials: [], structured_output: structured });
 `;
 
-const fakeCanon = String.raw`#!__NODE__
-const a = process.argv.slice(2);
-if (a[0] === 'rules') console.log('CANON-RULE-ONE: keep private files out of the repository');
-else if (a[0] === 'check') console.log('findings: 0');
-`;
-
 function put(dir, name, text) {
   const file = path.join(dir, name);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -111,14 +105,11 @@ function builtBinary() {
 
 function runDoctor(repo, paths, absolute) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-private-home-'));
-  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-private-path-'));
   const claudeDir = path.join(home, '.kogen', 'claude-code', pinnedVersion());
   put(claudeDir, 'claude', fakeClaude.replaceAll('__NODE__', process.execPath).replaceAll('__VERSION__', path.basename(claudeDir)));
   fs.chmodSync(path.join(claudeDir, 'claude'), 0o755);
-  put(bin, 'kogen-canon', fakeCanon.replaceAll('__NODE__', process.execPath));
-  fs.chmodSync(path.join(bin, 'kogen-canon'), 0o755);
   const names = paths.split(/\s+/).filter(Boolean).map(name => (absolute ? path.join(fs.realpathSync(repo.root), name) : name));
-  const env = { ...gitEnv(home), PATH: `${bin}:${process.env.PATH}`, KOGEN_CLAUDE_CODE_URL: 'http://127.0.0.1:9' };
+  const env = { ...gitEnv(home), KOGEN_CLAUDE_CODE_URL: 'http://127.0.0.1:9' };
   delete env.OPENAI_API_KEY;
   const result = spawnSync(builtBinary(), [repo.root, ...names], { encoding: 'utf8', env, cwd: os.tmpdir() });
   assert.equal(result.error, undefined, `doctor did not run: ${result.error}`);
@@ -138,8 +129,8 @@ function runsOf(world, subject) {
   return [run];
 }
 
-function headers(run, kind) {
-  const expression = kind === 'feature' ? /^Feature file (.+):$/ : /^File (.+):$/;
+function headers(run) {
+  const expression = /^File (.+):$/;
   return run.prompts.flatMap(prompt => prompt.split('\n').map(line => expression.exec(line)).filter(Boolean).map(match => match[1])).sort();
 }
 
@@ -155,8 +146,8 @@ Given(`${prefix}: the doctor is built`, function () {
   builtBinary();
 });
 
-Given(`${prefix}: a recording Claude Code and a Canon double that need no network and no credentials`, function () {
-  assert.ok(fakeClaude.length > 0 && fakeCanon.length > 0);
+Given(`${prefix}: a recording Claude Code that needs no network and no credentials`, function () {
+  assert.ok(fakeClaude.length > 0);
 });
 
 Given(`${prefix}: a Git checkout with legitimate sources and features, ignored local files at the top and nested, and private settings, each carrying a synthetic marker`, function () {
@@ -179,12 +170,12 @@ Then(`${prefix}: {string} exited with code {int}`, function (subject, code) {
   for (const run of runsOf(this, subject)) assert.equal(run.status, code, describe(run));
 });
 
-Then(`${prefix}: {string} reviewed exactly these feature files once each: {string}`, function (subject, names) {
-  for (const run of runsOf(this, subject)) assert.deepEqual(headers(run, 'feature'), list(names), describe(run));
+Then(`${prefix}: {string} reviewed exactly these source files once each: {string}`, function (subject, names) {
+  for (const run of runsOf(this, subject)) assert.deepEqual(headers(run), list(names), describe(run));
 });
 
-Then(`${prefix}: {string} reviewed exactly these source files once each: {string}`, function (subject, names) {
-  for (const run of runsOf(this, subject)) assert.deepEqual(headers(run, 'source'), list(names), describe(run));
+Then(`${prefix}: {string} sent no request`, function (subject) {
+  for (const run of runsOf(this, subject)) assert.equal(run.prompts.length, 0, describe(run));
 });
 
 Then(`${prefix}: {string} sent a request containing each of {string}`, function (subject, markers) {

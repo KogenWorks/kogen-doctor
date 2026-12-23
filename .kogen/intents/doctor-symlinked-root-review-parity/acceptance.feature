@@ -1,6 +1,6 @@
 Feature: Reviews through a symlinked repository root match the physical root
-  This feature covers kogen-doctor's two model reviews when the repository argument is a symlink to the repository.
-  The reviews must send the same feature files and source files, with the same relative paths, as the physical root does.
+  This feature covers kogen-doctor's model review when the repository argument is a symlink to the repository.
+  The review must send the same source files and no feature file, with the same relative paths, as the physical root does.
 
   Background:
     Given doctor-symlinked-root-review-parity: the doctor is built
@@ -11,7 +11,6 @@ Feature: Reviews through a symlinked repository root match the physical root
     When doctor-symlinked-root-review-parity: I run doctor on the physical root with the paths ""
     And doctor-symlinked-root-review-parity: I run doctor on the symlink with the paths ""
     Then doctor-symlinked-root-review-parity: "every run" exited with code 0
-    And doctor-symlinked-root-review-parity: "every run" reviewed exactly these feature files once each: "x.feature, pkg/y.feature, other/z.feature"
     And doctor-symlinked-root-review-parity: "every run" reviewed exactly these source files once each: ".kogen/models.yaml, .kogen/project.yaml, a.go, pkg/b.go, other/c.go"
 
   Scenario: Scoped review through the symlink matches the physical root however the paths are written
@@ -22,7 +21,6 @@ Feature: Reviews through a symlinked repository root match the physical root
     And doctor-symlinked-root-review-parity: I run doctor on the symlink with the paths "pkg a.go" written under the symlink
     And doctor-symlinked-root-review-parity: I run doctor on the symlink with the paths "pkg a.go" written under the physical root
     Then doctor-symlinked-root-review-parity: "every run" exited with code 0
-    And doctor-symlinked-root-review-parity: "every run" reviewed exactly these feature files once each: "pkg/y.feature"
     And doctor-symlinked-root-review-parity: "every run" reviewed exactly these source files once each: "a.go, pkg/b.go"
 
   Scenario: Private settings are ignored by the whole and the scoped review
@@ -49,16 +47,16 @@ Feature: Reviews through a symlinked repository root match the physical root
     And doctor-symlinked-root-review-parity: "run 2" sent nothing containing "OUTSIDE-TOKEN"
     And doctor-symlinked-root-review-parity: "run 3" sent nothing containing "OUTSIDE-TOKEN"
 
-  Scenario: The checks and review reports behave normally through the symlink
+  Scenario: The review report behaves normally through the symlink
     Given doctor-symlinked-root-review-parity: a repository whose root is reached through a symlink and also through its physical path
-    And doctor-symlinked-root-review-parity: a fake Claude Code that answers the principles review with "x.feature: X-MARKER — breaks a principle" and the canon review with "CANON-RULE-ONE: a.go:1 breaks the rule"
+    And doctor-symlinked-root-review-parity: a fake Claude Code that answers with "F1: a.go:1 breaks the rule"
     When doctor-symlinked-root-review-parity: I run doctor on the symlink with the paths ""
     And doctor-symlinked-root-review-parity: I run doctor on the symlink with the paths "pkg"
     Then doctor-symlinked-root-review-parity: "every run" exited with code 0
-    And doctor-symlinked-root-review-parity: the report of "every run" shows the check "ok" with exit code 0 and lists "x.feature: X-MARKER — breaks a principle" and "CANON-RULE-ONE: a.go:1 breaks the rule"
+    And doctor-symlinked-root-review-parity: the report of "every run" lists "F1: a.go:1 breaks the rule"
 
   Scenario: The number of Claude Code requests does not grow with the number of files
     Given doctor-symlinked-root-review-parity: repositories with 10 and 100 feature files and source files under "bulk", each reached through a symlink at its root
     And doctor-symlinked-root-review-parity: a fake Claude Code that reports no violations
     When doctor-symlinked-root-review-parity: I run doctor on the symlink of each repository with no paths
-    Then doctor-symlinked-root-review-parity: each run used at most 2 Claude Code requests and reviewed every file under "bulk"
+    Then doctor-symlinked-root-review-parity: each run used at most 1 Claude Code requests and reviewed every source file under "bulk"

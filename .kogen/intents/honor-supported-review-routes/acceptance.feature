@@ -3,10 +3,10 @@ Feature: Doctor honors the repository's selected Review route
   The model and effort values below are test inputs written into the fixture lineup,
   not provider availability claims or defaults Doctor must set.
 
-  Scenario Outline: Both reviews use only the selected route
+  Scenario Outline: The review uses only the selected route
     Given honor-supported-review-routes: a fixture selecting "<route>" with model "<model>" and effort "<effort>"
     When honor-supported-review-routes: Doctor reviews the selected folder using "<reply>" replies and writes to "<destination>"
-    Then honor-supported-review-routes: both scoped reviews reach only the selected route with that model and effort
+    Then honor-supported-review-routes: the scoped review reaches only the selected route with that model and effort
     And honor-supported-review-routes: Doctor reports the "<reply>" results with exit code 0
 
     Examples:
@@ -23,8 +23,8 @@ Feature: Doctor honors the repository's selected Review route
   Scenario Outline: Incomplete work is not a clean review
     Given honor-supported-review-routes: a fixture selecting "<route>" with model "<model>" and effort "<effort>"
     When honor-supported-review-routes: Doctor reviews the selected folder using "<reply>" replies and writes to "<destination>"
-    Then honor-supported-review-routes: Doctor reports both reviews failed with a cause matching "<cause>" and exits nonzero
-    And honor-supported-review-routes: both scoped reviews reach only the selected route with that model and effort
+    Then honor-supported-review-routes: Doctor reports the review failed with a cause matching "<cause>" and exits nonzero
+    And honor-supported-review-routes: the scoped review reaches only the selected route with that model and effort
 
     Examples:
       | route       | model            | effort | reply         | destination | cause      |
@@ -44,7 +44,7 @@ Feature: Doctor honors the repository's selected Review route
   Scenario Outline: An unusable Review role cannot trigger fallback
     Given honor-supported-review-routes: a fixture selecting "<route>" with model "unused-model" and effort "medium"
     When honor-supported-review-routes: Doctor reviews the selected folder using "empty" replies and writes to "stdout"
-    Then honor-supported-review-routes: Doctor reports both reviews failed with a cause matching "<cause>" and exits nonzero
+    Then honor-supported-review-routes: Doctor reports the review failed with a cause matching "<cause>" and exits nonzero
     And honor-supported-review-routes: no model route is contacted
 
     Examples:

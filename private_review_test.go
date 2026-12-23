@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,29 +36,14 @@ func TestReviewFileFiltering(t *testing.T) {
 					t.Fatalf("git add: %v: %s", err, out)
 				}
 			}
-			features, err := findFeatures(repo, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var source strings.Builder
-			if err := writeCanonSources(&source, repo, nil); err != nil {
-				t.Fatal(err)
-			}
-			var texts strings.Builder
-			for _, f := range features {
-				texts.WriteString(f.Text)
-				texts.WriteByte('\n')
-			}
+			source := sourceText(t, repo, nil)
 			for _, check := range []struct {
-				text, marker string
-				want         bool
+				marker string
+				want   bool
 			}{
-				{source.String(), "TRACKED", true}, {source.String(), "PUBLIC", true},
-				{source.String(), "SECRET", !tc.git}, {source.String(), "HIDDEN", !tc.git}, {source.String(), "PRIVATE", false},
-				{texts.String(), "TRACKED FEATURE", true}, {texts.String(), "PUBLIC FEATURE", true},
-				{texts.String(), "SECRET FEATURE", !tc.git}, {texts.String(), "HIDDEN FEATURE", !tc.git}, {texts.String(), "PRIVATE FEATURE", false},
+				{"TRACKED", true}, {"PUBLIC", true}, {"SECRET", !tc.git}, {"HIDDEN", !tc.git}, {"PRIVATE", false}, {"FEATURE", false},
 			} {
-				if got := strings.Contains(check.text, check.marker); got != check.want {
+				if got := strings.Contains(source, check.marker); got != check.want {
 					t.Errorf("contains %q: got %v, want %v", check.marker, got, check.want)
 				}
 			}
@@ -76,45 +62,26 @@ func TestNestedCheckoutIgnoreRules(t *testing.T) {
 		}
 	}
 	writeFiles(t, repo, map[string]string{"nested/.gitignore": "secret*\n", "nested/secret.go": "SECRET SOURCE", "nested/secret.feature": "SECRET FEATURE", "nested/public.go": "PUBLIC SOURCE", "nested/public.feature": "PUBLIC FEATURE"})
-	features, err := findFeatures(repo, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var source strings.Builder
-	if err := writeCanonSources(&source, repo, nil); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(source.String(), "SECRET SOURCE") || !strings.Contains(source.String(), "PUBLIC SOURCE") {
-		t.Fatalf("sources: %s", source.String())
-	}
-	if len(features) != 1 || features[0].Text != "PUBLIC FEATURE" {
-		t.Fatalf("features: %+v", features)
+	source := sourceText(t, repo, nil)
+	if strings.Contains(source, "SECRET SOURCE") || !strings.Contains(source, "PUBLIC SOURCE") {
+		t.Fatalf("sources: %s", source)
 	}
 }
 
 func TestIgnoreLookupFailureClosesReviews(t *testing.T) {
 	repo := t.TempDir()
-	writeFiles(t, repo, map[string]string{".git/placeholder": "", "README.md": "## Principles\n", "a.feature": "Feature: A", "a.go": "package a"})
+	writeFiles(t, repo, map[string]string{".git/placeholder": "", "a.go": "package a", ".kogen/local/models.yaml": "models:\n  review: {executor: claude-code, model: claude-haiku-5-5, effort: low}\n"})
 	bin := t.TempDir()
-	writeFiles(t, bin, map[string]string{"git": "#!/bin/sh\nexit 2\n", "kogen-canon": "#!/bin/sh\nif [ \"$1\" = rules ]; then echo rule; fi\n"})
-	for _, name := range []string{"git", "kogen-canon"} {
-		if err := os.Chmod(filepath.Join(bin, name), 0700); err != nil {
-			t.Fatal(err)
-		}
+	writeFiles(t, bin, map[string]string{"git": "#!/bin/sh\nexit 2\n"})
+	if err := os.Chmod(filepath.Join(bin, "git"), 0700); err != nil {
+		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
-	for _, report := range []string{func() string {
-		var b strings.Builder
-		renderReview(&b, reviewPrinciples(t.Context(), repo, nil))
-		return b.String()
-	}(), func() string {
-		var b strings.Builder
-		renderCanon(&b, reviewCanon(t.Context(), repo, nil))
-		return b.String()
-	}()} {
-		if !strings.Contains(report, "Review failed; no judgment was made") {
-			t.Fatalf("report: %s", report)
-		}
+	var stdout, stderr bytes.Buffer
+	code := run([]string{repo}, &stdout, &stderr)
+	report := stdout.String()
+	if code != 1 || !strings.Contains(report, "Review failed; no judgment was made: reading repository source:") || !strings.HasSuffix(report, "reviewed 0 of 0 parts\n") {
+		t.Fatalf("code=%d report=%s stderr=%s", code, report, stderr.String())
 	}
 }
 
@@ -129,18 +96,8 @@ func TestGitStandardExcludes(t *testing.T) {
 	}
 	writeFiles(t, home, map[string]string{"git/ignore": "global*\n"})
 	writeFiles(t, repo, map[string]string{".git/info/exclude": "info*\n", "global.go": "GLOBAL", "global.feature": "GLOBAL FEATURE", "info.go": "INFO", "info.feature": "INFO FEATURE", "public.go": "PUBLIC", "public.feature": "PUBLIC FEATURE"})
-	features, err := findFeatures(repo, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var source strings.Builder
-	if err := writeCanonSources(&source, repo, nil); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(source.String(), "GLOBAL") || strings.Contains(source.String(), "INFO") || !strings.Contains(source.String(), "PUBLIC") {
-		t.Fatalf("sources: %s", source.String())
-	}
-	if len(features) != 1 || features[0].Text != "PUBLIC FEATURE" {
-		t.Fatalf("features: %+v", features)
+	source := sourceText(t, repo, nil)
+	if strings.Contains(source, "GLOBAL") || strings.Contains(source, "INFO") || !strings.Contains(source, "PUBLIC") {
+		t.Fatalf("sources: %s", source)
 	}
 }

@@ -4,13 +4,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const http = require('node:http');
-const https = require('node:https');
-const { spawn, spawnSync } = require('node:child_process');
+const { spawnSync } = require('node:child_process');
 setDefaultTimeout(110000);
 const root = path.resolve(__dirname, '../..');
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-scope-'));
 let binary;
+let claudeVersion;
 
 function put(dir, name, text) {
   const file = path.join(dir, name);
@@ -20,8 +19,7 @@ function put(dir, name, text) {
 
 function repository(files) {
   const dir = temp();
-  put(dir, '.kogen/project.yaml', 'version: 1\ncommands:\n  checks:\n    - name: ok\n      run: "true"\n');
-  put(dir, 'README.md', '## Principles\n\nWork must not stop solely because a time limit was reached.\n');
+  put(dir, '.kogen/models.yaml', 'models:\n  review: {executor: claude-code, model: claude-haiku-5-5, effort: low}\n');
   for (const [name, text] of Object.entries(files)) put(dir, name, text);
   return { dir, files };
 }
@@ -30,60 +28,29 @@ function words(text) {
   return text.split(/\s+/).filter(Boolean);
 }
 
-function child(args, env) {
-  return new Promise((resolve, reject) => {
-    const proc = spawn(binary, args, { env, cwd: os.tmpdir() });
-    let stdout = '';
-    let stderr = '';
-    const timer = setTimeout(() => proc.kill('SIGKILL'), 80000);
-    proc.stdout.on('data', x => { stdout += x; });
-    proc.stderr.on('data', x => { stderr += x; });
-    proc.on('error', reject);
-    proc.on('close', status => { clearTimeout(timer); resolve({ status, stdout, stderr }); });
-  });
-}
+// Stands in for the model program: it records every request and reports no violations.
+const modelProgram = String.raw`#!__NODE__
+const fs = require('fs');
+const args = process.argv.slice(2);
+if (args[0] === '--version') { console.log('__VERSION__ (Claude Code)'); process.exit(0); }
+if (args[0] === 'auth') { console.log(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max' })); process.exit(0); }
+fs.appendFileSync(require('path').join(__dirname, 'requests.jsonl'), JSON.stringify(fs.readFileSync(0, 'utf8')) + '\n');
+const session = args[args.indexOf('--session-id') + 1];
+const out = (event) => process.stdout.write(JSON.stringify(event) + '\n');
+out({ type: 'system', subtype: 'init', cwd: process.cwd(), session_id: session, mcp_servers: [], model: 'claude-haiku-5-5', permissionMode: 'acceptEdits', apiKeySource: 'none', claude_code_version: '__VERSION__', uuid: '00000000-0000-4000-8000-000000000001' });
+out({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, session_id: session, result: 'done', terminal_reason: 'completed', stop_reason: 'end_turn', permission_denials: [], structured_output: { violations: [] } });
+`;
 
-async function runDoctor(repo, paths) {
-  const work = temp();
-  const cert = path.join(work, 'cert.pem');
-  const key = path.join(work, 'key.pem');
-  const gen = spawnSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=api.openai.com', '-addext', 'subjectAltName=DNS:api.openai.com', '-keyout', key, '-out', cert], { encoding: 'utf8', timeout: 20000 });
-  assert.equal(gen.status, 0, `openssl: ${gen.stderr}`);
-  put(work, 'kogen-canon', '#!/bin/sh\nif [ "$1" = rules ]; then echo "R1. Fixture rule."; fi\nexit 0\n');
-  fs.chmodSync(path.join(work, 'kogen-canon'), 0o755);
-  const requests = [];
-  const sockets = new Set();
-  const service = https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(cert) }, (req, res) => {
-    let body = '';
-    req.setEncoding('utf8');
-    req.on('data', x => { body += x; });
-    req.on('end', () => {
-      let request;
-      try { request = JSON.parse(body); } catch { request = { input: body }; }
-      requests.push([request.instructions, request.input].map(x => typeof x === 'string' ? x : JSON.stringify(x)).join('\n'));
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ id: 'resp_fixture', object: 'response', status: 'completed', model: 'gpt-6-luna', output: [{ id: 'msg_fixture', type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: 'NO VIOLATIONS', annotations: [] }] }] }));
-    });
-  });
-  const proxy = http.createServer();
-  proxy.on('connection', socket => { sockets.add(socket); socket.on('close', () => sockets.delete(socket)); });
-  proxy.on('connect', (req, socket, head) => {
-    if (req.url !== 'api.openai.com:443') { socket.destroy(); return; }
-    socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
-    if (head.length) socket.unshift(head);
-    service.emit('connection', socket);
-  });
-  await new Promise(resolve => proxy.listen(0, '127.0.0.1', resolve));
-  const proxyURL = `http://127.0.0.1:${proxy.address().port}`;
-  const env = { ...process.env, PATH: `${work}:${process.env.PATH}`, OPENAI_API_KEY: 'fixture-key', HTTPS_PROXY: proxyURL, https_proxy: proxyURL, NO_PROXY: '', no_proxy: '', SSL_CERT_FILE: cert };
-  try {
-    const result = await child([repo.dir, ...words(paths).map(name => path.join(repo.dir, name))], env);
-    return { ...result, requests, repo };
-  } finally {
-    for (const socket of sockets) socket.destroy();
-    await new Promise(resolve => proxy.close(resolve));
-    service.close();
-  }
+function runDoctor(repo, paths) {
+  const home = temp();
+  const program = path.join(home, '.kogen/claude-code', claudeVersion);
+  put(program, 'claude', modelProgram.replaceAll('__NODE__', process.execPath).replaceAll('__VERSION__', claudeVersion));
+  fs.chmodSync(path.join(program, 'claude'), 0o755);
+  const env = { ...process.env, HOME: home, KOGEN_CLAUDE_CODE_URL: 'http://127.0.0.1:9' };
+  const result = spawnSync(binary, [repo.dir, ...words(paths).map(name => path.join(repo.dir, name))], { env, cwd: os.tmpdir(), encoding: 'utf8', timeout: 80000 });
+  const file = path.join(program, 'requests.jsonl');
+  const requests = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').map(line => JSON.parse(line)) : [];
+  return { status: result.status, stdout: result.stdout, stderr: result.stderr, requests, repo };
 }
 
 function received(result, name) {
@@ -100,6 +67,10 @@ Given('doctor-review-takes-folders-or-files: the doctor is built', function () {
     binary = path.join(temp(), 'doctor');
     const built = spawnSync('go', ['build', '-o', binary, '.'], { cwd: root, encoding: 'utf8', timeout: 90000 });
     assert.equal(built.status, 0, `go build: ${built.stdout}${built.stderr}`);
+    const listed = spawnSync('go', ['list', '-m', '-f', '{{.Dir}}', 'github.com/KogenAI/kogen-executor'], { cwd: root, encoding: 'utf8', timeout: 60000 });
+    assert.equal(listed.status, 0, `go list: ${listed.stderr}`);
+    const source = fs.readFileSync(path.join(listed.stdout.trim(), 'executor/claudecode/runtime.go'), 'utf8');
+    claudeVersion = /const Version = "([^"]+)"/.exec(source)[1];
   }
 });
 
@@ -117,13 +88,13 @@ Given('doctor-review-takes-folders-or-files: repositories with {int} and {int} s
   });
 });
 
-When('doctor-review-takes-folders-or-files: I run the doctor on the repository with the paths {string}', async function (paths) {
-  this.scopeResult = await runDoctor(this.scopeRepo, paths);
+When('doctor-review-takes-folders-or-files: I run the doctor on the repository with the paths {string}', function (paths) {
+  this.scopeResult = runDoctor(this.scopeRepo, paths);
 });
 
-When('doctor-review-takes-folders-or-files: I run the doctor on both repositories with the paths {string}', async function (paths) {
+When('doctor-review-takes-folders-or-files: I run the doctor on both repositories with the paths {string}', function (paths) {
   this.scopeResults = [];
-  for (const repo of this.scopeRepos) this.scopeResults.push(await runDoctor(repo, paths));
+  for (const repo of this.scopeRepos) this.scopeResults.push(runDoctor(repo, paths));
 });
 
 Then('doctor-review-takes-folders-or-files: the model received the contents of {string} and of no other file', function (list) {

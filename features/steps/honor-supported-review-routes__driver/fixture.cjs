@@ -5,17 +5,14 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 
-const labels = ['Scenario review', 'Canon review'];
-const findings = ['chosen/case.feature: Scoped case — fixture principle finding', 'RULE-FIXTURE: chosen/source.go:1 — fixture Canon finding'];
-const clean = ['The model reported no scenario that a principle forbids.', 'The model reported no canon violations.'];
+const finding = 'F1: chosen/source.go:1 — fixture finding';
+const clean = 'The model reported no violations.';
 const failure = 'Review failed; no judgment was made:';
-const markers = [['README-FIXTURE', 'FEATURE-SELECTED'], ['RULE-FIXTURE', 'SOURCE-SELECTED']];
+const sent = ['F1. No wrong result', 'SOURCE-SELECTED'];
+const notSent = ['README-FIXTURE', 'FEATURE-SELECTED', 'FEATURE-OUTSIDE', 'SOURCE-OUTSIDE', 'PRIVATE-FIXTURE'];
 
-function area(prompt) {
-  return prompt.includes('RULE-FIXTURE') ? 1 : 0;
-}
-function answer(reply, prompt) {
-  return { violations: reply === 'invalid' ? [null] : reply === 'findings' ? [findings[area(prompt)]] : [] };
+function answer(reply) {
+  return { violations: reply === 'invalid' ? [null] : reply === 'findings' ? [finding] : [] };
 }
 function append(file, value) {
   fs.appendFileSync(file, JSON.stringify(value) + '\n');
@@ -42,7 +39,7 @@ function runtime(route) {
     assert.equal(event.message.role, 'user');
     assert.ok(schema.properties.violations);
     const result = { status: reply === 'refused' ? 'ERROR' : 'SUCCESS', conversation_id: 'fixture-conversation' };
-    if (reply !== 'no submission') result.structured_output = answer(reply, event.message.content);
+    if (reply !== 'no submission') result.structured_output = answer(reply);
     send({ event: 'result', result });
     return;
   }
@@ -58,7 +55,7 @@ function runtime(route) {
   send({ type: 'system', subtype: 'init', cwd: process.cwd(), session_id: sid, apiKeySource: 'none', permissionMode: 'acceptEdits', mcp_servers: [] });
   const result = { type: 'result', subtype: 'success', is_error: false, session_id: sid, result: 'done', terminal_reason: 'completed', stop_reason: 'end_turn' };
   if (reply === 'refused') Object.assign(result, { subtype: 'error_during_execution', is_error: true, errors: ['fixture refused'] });
-  else if (reply !== 'no submission') result.structured_output = answer(reply, input);
+  else if (reply !== 'no submission') result.structured_output = answer(reply);
   send(result);
 }
 
@@ -84,7 +81,7 @@ function listen(reply, log) {
       } else {
         const tool = body.tools?.find((t) => t.type === 'function' && t.parameters?.properties?.violations);
         assert.ok(tool, 'native review did not request a structured violations submission');
-        emitItem({ type: 'function_call', id: 'fc_1', status: 'completed', call_id: 'call_1', name: tool.name, arguments: JSON.stringify(answer(reply, prompt)) });
+        emitItem({ type: 'function_call', id: 'fc_1', status: 'completed', call_id: 'call_1', name: tool.name, arguments: JSON.stringify(answer(reply)) });
       }
       res.end(frame({ type: 'response.completed', response: { status: 'completed', usage: { input_tokens: 10, output_tokens: 4 } } }));
     } catch (err) {
@@ -121,7 +118,6 @@ async function run(build, spec, reply, destination) {
   };
   try {
     fs.mkdirSync(tmp);
-    put(repo, '.kogen/project.yaml', "commands:\n  checks:\n    - name: whole repository check\n      run: 'test -f outside.go'\n");
     const selection = ['chatgpt', 'supergrok', 'anthropic'].includes(spec.route) ? `provider: ${spec.route}` : `executor: ${spec.route === 'unknown' ? 'not-supported' : spec.route}`;
     const review = spec.route === 'missing' ? '' : `  review: {${selection}, model: ${spec.model}, effort: ${spec.effort}}\n`;
     const teamReview = spec.route === 'antigravity' ? '  review: {executor: claude-code, model: claude-sonnet-5-5, effort: low}\n' : review;
@@ -137,7 +133,6 @@ async function run(build, spec, reply, destination) {
       const git = spawnSync('git', args, { cwd: repo, env: gitEnv, encoding: 'utf8' });
       assert.equal(git.status, 0, `git ${args.join(' ')}: ${git.error || ''} ${git.stderr}`);
     }
-    put(bin, 'kogen-canon', `#!/bin/sh\ncase "$*" in\n  'rules ${repo} --phase doctor') printf '%s\\n' 'RULE-FIXTURE: fixture rule';;\n  'check ${repo}') printf '%s\\n' 'findings: 0';;\n  *) exit 2;;\nesac\n`, 0o700);
     const stub = (route) => `#!${process.execPath}\nrequire(${JSON.stringify(__filename)}).runtime(${JSON.stringify(route)});\n`;
     put(bin, 'agy', stub('antigravity'), 0o700);
     put(home, `.kogen/claude-code/${build.version}/claude`, stub('claude-code'), 0o700);
@@ -162,7 +157,7 @@ function routes(obs, spec) {
   const calls = obs.contacts.filter((c) => !c.preflight && !Object.hasOwn(c, 'hookDecision'));
   for (const c of obs.contacts) assert.equal(c.route, spec.route, `unexpected route or fixture failure: ${JSON.stringify(c)}`);
   const initial = calls.filter((c) => !c.prompt.includes('Goal not reached. Unmet items:'));
-  assert.deepEqual(initial.map((c) => area(c.prompt)).sort(), [0, 1], `expected one initial request per review: ${JSON.stringify(obs.contacts)}\n${obs.contents}`);
+  assert.equal(initial.length, 1, `expected one initial request: ${JSON.stringify(obs.contacts)}\n${obs.contents}`);
   for (const c of calls) {
     assert.equal(c.model, spec.model);
     assert.equal(c.effort, spec.effort);
@@ -170,14 +165,13 @@ function routes(obs, spec) {
       assert.match(c.prompt, /non-string violation|without a submission/);
       if (!['chatgpt', 'supergrok'].includes(spec.route)) continue;
     }
-    const i = area(c.prompt);
-    for (const marker of markers[i]) assert.ok(c.prompt.includes(marker), `missing ${marker} from ${labels[i]} request`);
-    for (const marker of [...markers[1 - i], 'FEATURE-OUTSIDE', 'SOURCE-OUTSIDE', 'PRIVATE-FIXTURE']) assert.ok(!c.prompt.includes(marker), `unexpected ${marker} in ${labels[i]} request`);
+    for (const marker of sent) assert.ok(c.prompt.includes(marker), `missing ${marker} from the request`);
+    for (const marker of notSent) assert.ok(!c.prompt.includes(marker), `unexpected ${marker} in the request`);
     if (['chatgpt', 'supergrok'].includes(spec.route)) {
       assert.equal(c.method, 'POST');
     }
   }
-  if (spec.route === 'claude-code') assert.deepEqual(obs.contacts.filter((c) => Object.hasOwn(c, 'hookDecision')).map((c) => c.hookDecision), calls.map(() => 'deny'), 'Doctor’s Claude Code hook denies the protected write in both sessions');
+  if (spec.route === 'claude-code') assert.deepEqual(obs.contacts.filter((c) => Object.hasOwn(c, 'hookDecision')).map((c) => c.hookDecision), calls.map(() => 'deny'), 'Doctor’s Claude Code hook denies the protected write in every session');
 }
 
 function report(obs, reply, cause) {
@@ -186,35 +180,28 @@ function report(obs, reply, cause) {
   if (reply === 'failed') assert.ok(Number.isInteger(obs.code) && obs.code > 0, diagnostic);
   else assert.equal(obs.code, 0, diagnostic);
   if (obs.destination === 'file') assert.equal(obs.stdout, '', 'report sent to stdout despite --out');
-  const parts = obs.contents.split(/^## /m);
-  const check = parts.find((s) => s.startsWith('whole repository check\n'));
-  assert.ok(check?.includes('Exit code: 0\n'), `whole-repo check did not pass: ${diagnostic}`);
-  assert.ok(!obs.contents.includes('Canon check failed:'), diagnostic);
-  for (const [i, heading] of labels.entries()) {
-    const body = parts.find((s) => s.startsWith(heading + '\n'));
-    assert.ok(body, `missing report section ${heading}: ${diagnostic}`);
-    if (reply === 'failed') {
-      const line = body.split('\n').find((s) => s.startsWith(failure));
-      assert.ok(line, `missing failure in ${heading}: ${body}`);
-      assert.match(line.slice(failure.length).trim(), new RegExp(cause, 'i'));
-    } else {
-      assert.ok(!body.includes(failure), diagnostic);
-    }
-    assert.equal(body.includes(clean[i]), reply === 'empty', body);
-    assert.deepEqual(body.split('\n').filter((s) => s.startsWith('- ')), reply === 'findings' ? [`- ${findings[i]}`] : []);
+  const lines = obs.contents.split('\n');
+  const failures = lines.filter((s) => s.startsWith(failure));
+  if (reply === 'failed') {
+    assert.equal(failures.length, 1, `want one failure: ${diagnostic}`);
+    assert.match(failures[0].slice(failure.length).trim(), new RegExp(cause, 'i'));
+  } else {
+    assert.deepEqual(failures, [], diagnostic);
   }
+  assert.equal(obs.contents.includes(clean), reply === 'empty', diagnostic);
+  assert.deepEqual(lines.filter((s) => s.startsWith('- ')), reply === 'findings' ? [`- ${finding}`] : [], diagnostic);
+  assert.equal(obs.contents.trimEnd().split('\n').at(-1), `reviewed ${reply === 'failed' ? 0 : 1} of 1 parts`, diagnostic);
 }
 
 module.exports = { run, runtime, routes, report };
 
 if (require.main === module) {
   const spec = { route: 'chatgpt', model: 'gpt-6.1-terra', effort: 'medium' };
-  const base = { code: 0, signal: null, stdout: '', stderr: '', destination: 'file', contents: `## whole repository check\n\nExit code: 0\n\n## ${labels[0]}\n\n- ${findings[0]}\n\n## ${labels[1]}\n\n- ${findings[1]}\n`, contacts: markers.map((m) => ({ ...spec, prompt: m.join(' '), method: 'POST', endpoint: '/v1/responses' })) };
+  const base = { code: 0, signal: null, stdout: '', stderr: '', destination: 'file', contents: `## Part 1\n\n- ${finding}\n\nreviewed 1 of 1 parts\n`, contacts: [{ ...spec, prompt: sent.join(' '), method: 'POST', endpoint: '/v1/responses' }] };
   const knownBad = process.argv[2] === 'bad';
   report(base, 'findings');
   routes(base, spec);
-  const failed = { ...base, code: 1, contents: `## whole repository check\n\nExit code: 0\n\n## ${labels[0]}\n\n${failure} no submission\n\n## ${labels[1]}\n\n${failure} no submission\n` };
-  if (knownBad) failed.contents += '\n' + clean[1] + '\n';
+  const failed = { ...base, code: 1, contents: `## Part 1\n\n${failure} no submission\n\n${knownBad ? clean + '\n\n' : ''}reviewed 0 of 1 parts\n` };
   try {
     report(failed, 'failed', 'no submission');
   } catch (err) {

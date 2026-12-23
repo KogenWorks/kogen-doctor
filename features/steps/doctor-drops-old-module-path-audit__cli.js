@@ -62,10 +62,8 @@ Given(`${prefix}a repository in a folder named {string} with a review role`, fun
   this.bin = path.join(this.root, 'bin');
   this.home = path.join(this.root, 'home');
   put(this.repo, '.kogen/models.yaml', 'models:\n  review: {executor: claude-code, model: claude-haiku-5-5, effort: low}\n');
-  put(this.repo, 'README.md', '# Shop\n\n## Principles\n\nNo hard limits on time.\n');
-  put(this.repo, 'work.feature', 'Feature: Work\n  Scenario: Take an order\n    Given a step\n');
   put(this.repo, 'main.go', 'package main\n\nfunc main() {}\n');
-  // PATH holds only these tools and the stand-in, so an installed kogen-canon is never found.
+  // PATH holds only these tools.
   fs.mkdirSync(this.bin);
   for (const tool of ['sh', 'git']) {
     const found = spawnSync('sh', ['-c', `command -v ${tool}`], { encoding: 'utf8' });
@@ -78,17 +76,9 @@ Given(`${prefix}its go.mod declares {string}`, function (module) {
   put(this.repo, 'go.mod', `module ${module}\n`);
 });
 
-Given(`${prefix}a stand-in for kogen-canon that has no findings`, function () {
-  put(this.bin, 'kogen-canon', '#!/bin/sh\nif [ "$1" = rules ]; then echo "FIXTURE-RULE: keep side effects out of init."; fi\n', 0o755);
-});
-
 Given(`${prefix}a stand-in for the model program that reports no violations`, function () {
   const program = modelProgram.replaceAll('__NODE__', process.execPath).replaceAll('__VERSION__', claudeVersion);
   put(path.join(this.home, '.kogen', 'claude-code', claudeVersion), 'claude', program, 0o755);
-});
-
-Given(`${prefix}its only check {string} runs {string}`, function (name, run) {
-  put(this.repo, '.kogen/project.yaml', JSON.stringify({ version: 1, commands: { checks: [{ name, run }] } }) + '\n');
 });
 
 When(`${prefix}I run Doctor on the repository`, slow, function () {
@@ -112,10 +102,6 @@ Then(`${prefix}the report has exactly these sections in this order:`, function (
 
 Then(`${prefix}the last line of the report is {string}`, function (line) {
   assert.equal(reportLines(this).at(-1), line, describe(this));
-});
-
-Then(`${prefix}the line above the last line of the report is {string}`, function (line) {
-  assert.equal(reportLines(this).at(-2), line, describe(this));
 });
 
 After(function () {

@@ -7,7 +7,6 @@ const { spawnSync } = require('node:child_process');
 
 const prefix = 'doctor-let-model-reviews-finish';
 const timeout = { timeout: -1 };
-const baseline = '2fb9f2eda21fd2041f2a708995e18e8be7f364c9';
 let binary;
 
 function tmpDir(label) {
@@ -36,7 +35,7 @@ const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 if (a[0] === '--version') { console.log('__VERSION__ (Claude Code)'); process.exit(0); }
 if (a[0] === 'auth') { console.log(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max' })); process.exit(0); }
 const sid = a[a.indexOf('--session-id') + 1];
-const prompt = fs.readFileSync(0, 'utf8');
+fs.readFileSync(0, 'utf8');
 const config = JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8'));
 const dir = path.join(__dirname, 'runs');
 fs.mkdirSync(dir, { recursive: true });
@@ -48,15 +47,9 @@ setTimeout(() => {
   if (config.mode === 'exit') process.exit(config.code);
   let structured;
   if (config.mode === 'invalid') structured = { violations: 'not an array of strings' };
-  else structured = { violations: prompt.includes('CANON-RULE-ONE') ? config.canon : config.principles };
+  else structured = { violations: config.violations };
   out({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, session_id: sid, result: 'done', terminal_reason: 'completed', stop_reason: 'end_turn', permission_denials: [], structured_output: structured });
 }, config.pauseMs);
-`;
-
-const fakeCanon = String.raw`#!__NODE__
-const a = process.argv.slice(2);
-if (a[0] === 'rules') console.log('CANON-RULE-ONE: keep marker files out of the repository');
-else if (a[0] === 'check') console.log('findings: 0');
 `;
 
 function installNodeScript(file, template, extra) {
@@ -99,23 +92,16 @@ Given(`${prefix}: a repository with a README, a feature file, a source file and 
   this.root = tmpDir('world');
   this.repo = path.join(this.root, 'repo');
   this.home = path.join(this.root, 'home');
-  this.bin = path.join(this.root, 'bin');
   fs.mkdirSync(path.join(this.repo, '.kogen'), { recursive: true });
   fs.mkdirSync(this.home, { recursive: true });
-  fs.mkdirSync(this.bin, { recursive: true });
-  fs.writeFileSync(path.join(this.repo, '.kogen', 'project.yaml'), "commands:\n  checks:\n    - name: ok\n      run: 'true'\n");
   fs.writeFileSync(path.join(this.repo, '.kogen', 'models.yaml'), 'models:\n  review: {executor: claude-code, model: claude-haiku-5-5, effort: low}\n');
   fs.writeFileSync(path.join(this.repo, 'README.md'), '# Fixture\n\n## Principles\n\nNo hard limits on time.\n');
   fs.writeFileSync(path.join(this.repo, 'marker.txt'), 'SOURCE-MARKER-9\n');
   fs.writeFileSync(path.join(this.repo, 'f.feature'), 'Feature: F\n  Scenario: SLOW-SCENARIO\n    Given a step\n');
 });
 
-Given(`${prefix}: a fake kogen-canon on the PATH`, timeout, function () {
-  installNodeScript(path.join(this.bin, 'kogen-canon'), fakeCanon);
-});
-
-Given(`${prefix}: a fake Claude Code that pauses {int} seconds and then answers the principles review with {string} and the canon review with {string}`, timeout, function (seconds, principles, canon) {
-  installClaude(this, { mode: 'answer', pauseMs: seconds * 1000, principles: [principles], canon: [canon] });
+Given(`${prefix}: a fake Claude Code that pauses {int} seconds and then answers with {string}`, timeout, function (seconds, finding) {
+  installClaude(this, { mode: 'answer', pauseMs: seconds * 1000, violations: [finding] });
 });
 
 Given(`${prefix}: a fake Claude Code that pauses {int} seconds and then exits with code {int}`, timeout, function (seconds, code) {
@@ -127,11 +113,11 @@ Given(`${prefix}: a fake Claude Code that pauses {int} seconds and then returns 
 });
 
 Given(`${prefix}: a fake Claude Code that never answers`, timeout, function () {
-  installClaude(this, { mode: 'answer', pauseMs: 120000, principles: [], canon: [] });
+  installClaude(this, { mode: 'answer', pauseMs: 120000, violations: [] });
 });
 
 When(`${prefix}: I run kogen-doctor on the repository`, timeout, function () {
-  const env = { ...process.env, HOME: this.home, PATH: `${this.bin}:${process.env.PATH}`, KOGEN_CLAUDE_CODE_URL: 'http://127.0.0.1:9' };
+  const env = { ...process.env, HOME: this.home, KOGEN_CLAUDE_CODE_URL: 'http://127.0.0.1:9' };
   delete env.OPENAI_API_KEY;
   const start = Date.now();
   this.result = spawnSync(binary, [this.repo], { encoding: 'utf8', env });
@@ -140,21 +126,16 @@ When(`${prefix}: I run kogen-doctor on the repository`, timeout, function () {
   assert.notEqual(this.result.status, null, 'kogen-doctor was terminated by a signal');
 });
 
-Then(`${prefix}: the Scenario review section lists {string}`, timeout, function (line) {
-  const text = section(this, 'Scenario review');
-  assert.ok(text.split('\n').some((l) => l.trim() === `- ${line}`), `principles section does not list ${line}:\n${text}\n${this.result.stderr}`);
-});
-
-Then(`${prefix}: the Canon review section lists {string}`, timeout, function (line) {
-  const text = section(this, 'Canon review');
-  assert.ok(text.split('\n').some((l) => l.trim() === `- ${line}`), `canon section does not list ${line}:\n${text}\n${this.result.stderr}`);
+Then(`${prefix}: Part 1 of the report lists {string}`, timeout, function (line) {
+  const text = section(this, 'Part 1');
+  assert.ok(text.split('\n').some((l) => l.trim() === `- ${line}`), `Part 1 does not list ${line}:\n${text}\n${this.result.stderr}`);
 });
 
 Then(`${prefix}: the run took at least {int} seconds`, timeout, function (seconds) {
   assert.ok(this.elapsedMs >= seconds * 1000, `the run took ${this.elapsedMs} ms\n${this.result.stdout}\n${this.result.stderr}`);
 });
 
-Then(`${prefix}: Claude Code ran {int} times with model {string} and effort {string}`, timeout, function (count, model, effort) {
+Then(`${prefix}: Claude Code ran {int} time(s) with model {string} and effort {string}`, timeout, function (count, model, effort) {
   const all = runs(this);
   assert.equal(all.length, count, `Claude Code runs: ${all.length}\n${this.result.stdout}\n${this.result.stderr}`);
   for (const argv of all) {
@@ -163,16 +144,10 @@ Then(`${prefix}: Claude Code ran {int} times with model {string} and effort {str
   }
 });
 
-Then(`${prefix}: the Scenario review section says the review failed and does not report a clean review`, timeout, function () {
-  const text = section(this, 'Scenario review');
-  assert.ok(text.includes('Review failed; no judgment was made:'), `principles section does not report the failure:\n${text}`);
-  assert.ok(!text.includes('reported no scenario'), `principles section presents the failed review as clean:\n${text}`);
-});
-
-Then(`${prefix}: the Canon review section says the review failed and does not report a clean review`, timeout, function () {
-  const text = section(this, 'Canon review');
-  assert.ok(text.includes('Review failed; no judgment was made:'), `canon section does not report the failure:\n${text}`);
-  assert.ok(!text.includes('reported no canon violations'), `canon section presents the failed review as clean:\n${text}`);
+Then(`${prefix}: Part 1 of the report says the review failed and does not report a clean review`, timeout, function () {
+  const text = section(this, 'Part 1');
+  assert.ok(text.includes('Review failed; no judgment was made:'), `Part 1 does not report the failure:\n${text}`);
+  assert.ok(!text.includes('reported no violations'), `Part 1 presents the failed review as clean:\n${text}`);
 });
 
 Then(`${prefix}: model_review.go contains no elapsed-time deadline`, timeout, function () {
@@ -296,11 +271,4 @@ Then(`${prefix}: the existing review tests pass`, timeout, function () {
   for (const name of ['TestReviewRoleLocalOverride', 'TestExecutorReviewResults', 'TestMissingRoleWhenReviewsCannotRun', 'TestNativeReviewRoleDoesNotStartClaude']) {
     assert.ok(r.stdout.includes(`--- PASS: ${name} `), `${name} did not run and pass:\n${r.stdout}`);
   }
-});
-
-Then(`${prefix}: the existing unit test files are unchanged from the baseline commit`, timeout, function () {
-  const files = fs.readdirSync(process.cwd()).filter((n) => n.endsWith('_test.go') && spawnSync('git', ['cat-file', '-e', `${baseline}:${n}`], { cwd: process.cwd() }).status === 0);
-  assert.ok(files.includes('model_review_test.go') && files.includes('review_test.go'), `baseline test files not found: ${files}`);
-  const r = spawnSync('git', ['diff', '--exit-code', '--stat', baseline, '--', ...files], { cwd: process.cwd(), encoding: 'utf8' });
-  assert.equal(r.status, 0, `existing test files changed:\n${r.stdout}\n${r.stderr}`);
 });

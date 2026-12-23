@@ -16,16 +16,13 @@ function writeRepo(world, review) {
   fs.mkdirSync(path.join(repo, '.kogen'), { recursive: true });
   fs.mkdirSync(path.join(repo, 'selected', 'src'), { recursive: true });
   fs.mkdirSync(path.join(repo, 'other'), { recursive: true });
-  fs.writeFileSync(path.join(repo, '.kogen', 'project.yaml'), "commands:\n  checks:\n    - name: ok\n      run: 'true'\n");
   fs.writeFileSync(path.join(repo, '.kogen', 'models.yaml'), lineup(review));
   fs.writeFileSync(path.join(repo, 'README.md'), '# Fixture\n\n## Principles\n\nNo hard limits on time.\n');
   fs.writeFileSync(path.join(repo, 'selected', 'src', 'main.rs'), 'fn main() {}\n');
   fs.writeFileSync(path.join(repo, 'other', 'lib.rs'), 'pub fn other() {}\n');
   world.repo = repo;
   world.home = path.join(root, 'home');
-  world.bin = path.join(root, 'bin');
   fs.mkdirSync(world.home, { recursive: true });
-  fs.mkdirSync(world.bin, { recursive: true });
 }
 
 Given(P + 'the doctor binary is built', function () {
@@ -36,53 +33,38 @@ Given(P + 'the doctor binary is built', function () {
   }
 });
 
-Given(P + 'a repository with a passing check, a README and a source file under selected, whose review role is served by chatgpt', function () {
-  writeRepo(this, '  review: {provider: chatgpt, model: gpt-6.1-terra, effort: medium}\n');
+Given(P + 'a repository with a README and a source file under selected, whose review role is served by anthropic', function () {
+  writeRepo(this, '  review: {provider: anthropic, model: claude-haiku-5-5, effort: medium}\n');
 });
 
-Given(P + 'a repository with a passing check, a README and a source file under selected, whose review role is served by Claude Code', function () {
+Given(P + 'a repository with a README and a source file under selected, whose review role is served by Claude Code', function () {
   writeRepo(this, '  review: {executor: claude-code, model: claude-haiku-5-5, effort: low}\n');
 });
 
-Given(P + 'a repository with a passing check, a README and a source file under selected, whose lineup has no review role', function () {
+Given(P + 'a repository with a README and a source file under selected, whose lineup has no review role', function () {
   writeRepo(this, '');
 });
 
-Given(P + 'a kogen-canon on the PATH that succeeds with no rules', function () {
-  const file = path.join(this.bin, 'kogen-canon');
-  fs.writeFileSync(file, `#!${process.execPath}\nconst a = process.argv.slice(2);\nif (a[0] === 'check') console.log('findings: 0');\n`);
-  fs.chmodSync(file, 0o755);
-});
-
-When(P + 'I run doctor on the repository with only that source file in scope', function () {
-  const env = { ...process.env, HOME: this.home, PATH: `${this.bin}:${process.env.PATH}` };
+When(P + 'I run doctor on the repository with only {string} in scope', function (name) {
+  const env = { ...process.env, HOME: this.home };
   delete env.OPENAI_API_KEY;
-  this.result = spawnSync(binary, [this.repo, 'selected/src/main.rs'], { encoding: 'utf8', timeout: 100000, env });
+  this.result = spawnSync(binary, [this.repo, name], { encoding: 'utf8', timeout: 100000, env });
   assert.equal(this.result.error, undefined, `doctor did not run: ${this.result.error}`);
 });
-
-function section(world, heading) {
-  const found = world.result.stdout.split(/^## /m).find((part) => part.startsWith(heading + '\n'));
-  assert.ok(found, `report has no "${heading}" section:\n${world.result.stdout}\n${world.result.stderr}`);
-  return found;
-}
 
 Then(P + 'the run exits with code {int}', function (code) {
   assert.equal(this.result.status, code, `exit ${this.result.status}\n${this.result.stdout}\n${this.result.stderr}`);
 });
 
-Then(P + 'the Canon review section says the code review was not run and contains {string}', function (text) {
-  const body = section(this, 'Canon review');
-  assert.ok(/code review (was )?not run/i.test(body), `canon section does not say the code review was not run:\n${body}`);
-  assert.ok(!body.includes('Review failed'), `canon section says the review failed:\n${body}`);
-  assert.ok(body.includes(text), `canon section does not contain ${text}:\n${body}`);
+Then(P + 'the report says the review failed and contains {string}', function (text) {
+  assert.ok(this.result.stdout.includes('Review failed; no judgment was made:'), `report does not say the review failed:\n${this.result.stdout}`);
+  assert.ok(this.result.stdout.includes(text), `report does not contain ${text}:\n${this.result.stdout}`);
 });
 
-Then(P + 'the Scenario review section says {string}', function (text) {
-  const body = section(this, 'Scenario review');
-  assert.ok(body.includes(text), `principles section does not say ${text}:\n${body}`);
+Then(P + 'the report does not say the review failed', function () {
+  assert.ok(!this.result.stdout.includes('Review failed'), `report says the review failed:\n${this.result.stdout}`);
 });
 
-Then(P + 'the report says the check passed', function () {
-  assert.ok(this.result.stdout.includes('passed 1 of 1'), `report:\n${this.result.stdout}\n${this.result.stderr}`);
+Then(P + 'the last line of the report is {string}', function (line) {
+  assert.equal(this.result.stdout.trimEnd().split('\n').at(-1), line, `report:\n${this.result.stdout}\n${this.result.stderr}`);
 });

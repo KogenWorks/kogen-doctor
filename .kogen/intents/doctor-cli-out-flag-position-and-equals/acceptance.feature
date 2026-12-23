@@ -8,19 +8,19 @@ Feature: Write the doctor report with --out anywhere after the repository
   rc=2 stderr="usage: kogen-doctor <repo-dir> [<path>...] [--out <file>]\n"
 
   Background:
-    Given doctor-cli-out-flag-position-and-equals: a built doctor and a repository with a passing check, a.go and an outside feature
+    Given doctor-cli-out-flag-position-and-equals: a built doctor and a repository without a usable review role, with a.go and an outside source file that need a part each
 
   Scenario: Put the separated output option before the selected file
     When doctor-cli-out-flag-position-and-equals: I run doctor on that repository with arguments "--out outFile a.go"
-    Then doctor-cli-out-flag-position-and-equals: the report is written only to outFile and its Scenario review contains "Not run: no Gherkin feature files."
+    Then doctor-cli-out-flag-position-and-equals: the report is written only to outFile and says "Review failed; no judgment was made:" and "reviewed 0 of 1 parts"
 
   Scenario: Use equals without selected files
     When doctor-cli-out-flag-position-and-equals: I run doctor on that repository with arguments "--out=outFile"
-    Then doctor-cli-out-flag-position-and-equals: the report is written only to outFile and its Scenario review contains "Review failed; no judgment was made:"
+    Then doctor-cli-out-flag-position-and-equals: the report is written only to outFile and says "Review failed; no judgment was made:" and "reviewed 0 of 2 parts"
 
   Scenario: Use equals with a selected file
     When doctor-cli-out-flag-position-and-equals: I run doctor on that repository with arguments "--out=outFile a.go"
-    Then doctor-cli-out-flag-position-and-equals: the report is written only to outFile and its Scenario review contains "Not run: no Gherkin feature files."
+    Then doctor-cli-out-flag-position-and-equals: the report is written only to outFile and says "Review failed; no judgment was made:" and "reviewed 0 of 1 parts"
 
   Scenario: Reject a missing separated value
     When doctor-cli-out-flag-position-and-equals: I run doctor on that repository with arguments "--out"

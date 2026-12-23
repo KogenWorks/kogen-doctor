@@ -26,7 +26,9 @@ function build(native) {
     const moduleDir = execFileSync('go', ['list', '-m', '-f', '{{.Dir}}', 'github.com/KogenAI/kogen-loop'], options).trim();
     assert.ok(path.isAbsolute(moduleDir), `got ${JSON.stringify(moduleDir)}, want the installed loop module path`);
     const fixtureModule = path.join(buildDir, 'loop-module');
-    fs.cpSync(moduleDir, fixtureModule, { recursive: true });
+    // The module cache is read-only, so the copy is made writable.
+    execFileSync('cp', ['-R', moduleDir, fixtureModule]);
+    execFileSync('chmod', ['-R', 'u+w', fixtureModule]);
     const original = path.join(fixtureModule, 'loop', 'loop.go');
     const source = fs.readFileSync(original, 'utf8');
     const entry = 'func (d *Direct) Request(ctx context.Context, r Request) (*provider.Response, []any, error) {';
@@ -41,7 +43,7 @@ function build(native) {
 func (d *Direct) originalFixtureRequest(ctx context.Context, r Request) (*provider.Response, []any, error) {`;
     const fixtureSource = path.join(buildDir, 'fixture-loop.go');
     const overlay = path.join(buildDir, 'overlay.json');
-    write(fixtureSource, source.replace(entry, substitute));
+    write(fixtureSource, source.replace('import (', 'import (\n\t"os"').replace(entry, substitute));
     write(overlay, JSON.stringify({ Replace: { [original]: fixtureSource } }));
     const modfile = path.join(buildDir, 'fixture.mod');
     fs.copyFileSync('go.mod', modfile);
@@ -63,11 +65,8 @@ function fixture(world, role) {
   const bin = path.join(world.root, 'bin');
   fs.mkdirSync(world.home);
   world.env = { HOME: world.home, PATH: `${bin}:/usr/bin:/bin` };
-  write(path.join(world.repo, '.kogen/project.yaml'), "version: 1\ncommands:\n  checks:\n    - name: fixture\n      run: 'true'\n");
   write(path.join(world.repo, '.kogen/models.yaml'), `models:\n  review: {${role}}\n`);
-  write(path.join(world.repo, 'README.md'), '## Principles\n\nNever stop useful work solely because time elapsed.\n');
-  write(path.join(world.repo, 'a.feature'), 'Feature: Work\n  Scenario: Keep working\n    Given useful work remains\n');
-  write(path.join(bin, 'kogen-canon'), '#!/bin/sh\nexit 0\n', 0o700);
+  write(path.join(world.repo, 'a.go'), 'package a\n');
   return bin;
 }
 
@@ -100,18 +99,19 @@ When(`${slug}: I run Doctor on the review repository`, { timeout: -1 }, async fu
   this.result = await run(target, this.repo, env);
 });
 
-function principlesResult(result) {
-  const match = /^## Scenario review\n\nModel: [^\n]+\n\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(result.stdout);
-  assert.ok(match, `got ${JSON.stringify(result)}, want a Scenario review`);
+function judgment(result) {
+  const match = /^## Part 1\n\nFolders: [^\n]+\n\nBytes: \d+\n\n([\s\S]*?)(?=^reviewed |^## )/m.exec(result.stdout);
+  assert.ok(match, `got ${JSON.stringify(result)}, want the review of Part 1`);
+  assert.ok(result.stdout.includes('Model judgments can be wrong; confirm each before acting on it.'), `got ${JSON.stringify(result)}, want the note on model judgments`);
   return match[1].trimEnd();
 }
 Then(`${slug}: Doctor makes no judgment, reporting {string} and exiting {int}`, function (prefix, code) {
-  const got = principlesResult(this.result);
+  const got = judgment(this.result);
   assert.ok((got === prefix || got.startsWith(`${prefix}: `)) && !got.includes('\n'), `got ${JSON.stringify(got)}, want only a failure beginning ${JSON.stringify(prefix)}`);
   assert.equal(this.result.status, code, `got exit ${this.result.status}, want ${code}; ${this.result.stderr}`);
 });
-Then(`${slug}: Doctor exits {int} and reports this principles judgment:`, function (code, judgment) {
-  const got = principlesResult(this.result);
-  assert.equal(got, judgment, `got ${JSON.stringify(got)}, want ${JSON.stringify(judgment)}`);
+Then(`${slug}: Doctor exits {int} and reports this judgment:`, function (code, want) {
+  const got = judgment(this.result);
+  assert.equal(got, want, `got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
   assert.equal(this.result.status, code, `got exit ${this.result.status}, want ${code}; ${this.result.stderr}`);
 });

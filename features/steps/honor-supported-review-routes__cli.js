@@ -31,7 +31,7 @@ When(P + 'Doctor reviews the selected folder using {string} replies and writes t
   this.observed = await fixture.run(build, this.spec, reply, destination);
 });
 
-Then(P + 'both scoped reviews reach only the selected route with that model and effort', function () {
+Then(P + 'the scoped review reaches only the selected route with that model and effort', function () {
   fixture.routes(this.observed, this.spec);
 });
 
@@ -39,7 +39,7 @@ Then(P + 'Doctor reports the {string} results with exit code 0', function (reply
   fixture.report(this.observed, reply);
 });
 
-Then(P + 'Doctor reports both reviews failed with a cause matching {string} and exits nonzero', function (cause) {
+Then(P + 'Doctor reports the review failed with a cause matching {string} and exits nonzero', function (cause) {
   fixture.report(this.observed, 'failed', cause);
 });
 

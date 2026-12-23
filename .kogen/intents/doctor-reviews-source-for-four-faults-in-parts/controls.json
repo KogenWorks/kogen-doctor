@@ -1,0 +1,83 @@
+{
+ "correct": {
+  "files": {
+   "canon.go": "package main\n",
+   "review.go": "package main\n",
+   "checks.go": "package main\n\nimport (\n\t\"fmt\"\n\t\"github.com/KogenAI/kogen-loop/sys\"\n\t\"io\"\n\t\"os\"\n\t\"strings\"\n)\n\nfunc run(args []string, stdout, stderr io.Writer) int {\n\tfail := func(code int, message string) int {\n\t\tfmt.Fprintln(stderr, strings.Join(strings.Fields(message), \" \"))\n\t\treturn code\n\t}\n\tusage := \"usage: kogen-doctor <repo-dir> [<path>...] [--out <file>]\"\n\tif len(args) == 0 || strings.HasPrefix(args[0], \"-\") {\n\t\treturn fail(2, usage)\n\t}\n\trepo := args[0]\n\tvar paths []string\n\tout := \"\"\n\thasOut := false\n\tfor i := 1; i < len(args); i++ {\n\t\targ := args[i]\n\t\tif arg == \"--out\" || strings.HasPrefix(arg, \"--out=\") {\n\t\t\tif hasOut {\n\t\t\t\treturn fail(2, usage)\n\t\t\t}\n\t\t\thasOut = true\n\t\t\tif arg == \"--out\" {\n\t\t\t\tif i+1 == len(args) || strings.HasPrefix(args[i+1], \"-\") {\n\t\t\t\t\treturn fail(2, usage)\n\t\t\t\t}\n\t\t\t\ti++\n\t\t\t\tout = args[i]\n\t\t\t} else {\n\t\t\t\tout = strings.TrimPrefix(arg, \"--out=\")\n\t\t\t}\n\t\t\tif out == \"\" {\n\t\t\t\treturn fail(2, usage)\n\t\t\t}\n\t\t} else if strings.HasPrefix(arg, \"-\") {\n\t\t\treturn fail(2, usage)\n\t\t} else {\n\t\t\tpaths = append(paths, arg)\n\t\t}\n\t}\n\tif info, err := os.Stat(repo); err != nil || !info.IsDir() {\n\t\treturn fail(2, \"not a repository directory: \"+repo)\n\t}\n\tscope, err := makeScope(repo, paths)\n\tif err != nil {\n\t\tfmt.Fprintln(stderr, strings.ReplaceAll(err.Error(), \"\\n\", `\\n`))\n\t\treturn 2\n\t}\n\tsession := sys.New()\n\tstop := session.WatchSignals()\n\treport, complete := reviewSource(session.Context(), repo, scope)\n\tstop()\n\tif in, ok := session.Err().(*sys.Interrupted); ok {\n\t\treturn fail(in.ExitCode(), in.Error())\n\t}\n\tif hasOut {\n\t\terr = os.WriteFile(out, []byte(report), 0644)\n\t} else {\n\t\t_, err = io.WriteString(stdout, report)\n\t}\n\tif err != nil {\n\t\treturn fail(1, err.Error())\n\t}\n\tif !complete {\n\t\treturn 1\n\t}\n\treturn 0\n}\n",
+   "source_review.go": "package main\n\nimport (\n\t\"bytes\"\n\t\"context\"\n\t\"fmt\"\n\t\"os\"\n\t\"path/filepath\"\n\t\"slices\"\n\t\"strings\"\n\t\"time\"\n\t\"unicode/utf8\"\n)\n\nconst sourceRules = `F1. No wrong result: the code does something else than its name, its documentation or its callers expect. Name an input or an order of events and the wrong result it gives.\nF2. No hidden failure: a failure must not be answered as success, as an empty result or as a default that the caller cannot tell from a real one. Report it only where somebody would act wrongly on it.\nF3. No copied logic: the same function or block of at least 8 lines is not written in two places. Name both.\nF4. No test that cannot fail: a test must fail when the behaviour it names is broken.\nThese four are the only rules. Report a violation only if you would send a repair for it today. Style, naming, missing options and theoretical cases are not violations.`\n\nconst sourceInstructions = \"Review the repository source against the rules. Report each violation with its rule ID and source file and line. Do not report compliant code. Return an empty violations array if there are none.\"\n\n// partLimit is the most bytes of source that one review session receives.\nconst partLimit = 300000\n\ntype sourcePart struct {\n\tfolders []string\n\tbytes   int\n\tsource  []byte\n}\n\ntype largeFile struct {\n\tpath  string\n\tbytes int\n}\n\n// sourceParts splits the selected source into runs of whole files. Files above the limit are in no part.\nfunc sourceParts(repo string, scope reviewScope) ([]sourcePart, []largeFile, error) {\n\tvar parts []sourcePart\n\tvar large []largeFile\n\terr := walkReviewFiles(repo, func(root, path string) error {\n\t\tif filepath.Ext(path) == \".md\" || filepath.Ext(path) == \".feature\" || !scope.includes(root, path) {\n\t\t\treturn nil\n\t\t}\n\t\tdata, err := os.ReadFile(path)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t\tif !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {\n\t\t\treturn nil\n\t\t}\n\t\trel, err := filepath.Rel(root, path)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t\tname := filepath.ToSlash(rel)\n\t\tif len(data) > partLimit {\n\t\t\tlarge = append(large, largeFile{name, len(data)})\n\t\t\treturn nil\n\t\t}\n\t\tif len(parts) == 0 || parts[len(parts)-1].bytes+len(data) > partLimit {\n\t\t\tparts = append(parts, sourcePart{})\n\t\t}\n\t\tpart := &parts[len(parts)-1]\n\t\tif folder := filepath.ToSlash(filepath.Dir(rel)); !slices.Contains(part.folders, folder) {\n\t\t\tpart.folders = append(part.folders, folder)\n\t\t}\n\t\tpart.bytes += len(data)\n\t\tpart.source = fmt.Appendf(part.source, \"\\nFile %s:\\n%s\\n\", name, data)\n\t\treturn nil\n\t})\n\tif err != nil {\n\t\treturn nil, nil, err\n\t}\n\treturn parts, large, nil\n}\n\n// reviewSource returns the report and whether every part was reviewed.\nfunc reviewSource(ctx context.Context, repo string, scope reviewScope) (string, bool) {\n\tvar b strings.Builder\n\tfmt.Fprintf(&b, \"# Source review of %s — %s\\n\\n\", repo, time.Now().UTC().Format(time.RFC3339))\n\trole, roleErr := reviewRole(repo)\n\tparts, large, readErr := sourceParts(repo, scope)\n\tif roleErr != nil {\n\t\twriteFailure(&b, roleErr)\n\t} else {\n\t\tfmt.Fprintf(&b, \"Model: %s\\n\\nModel judgments can be wrong; confirm each before acting on it.\\n\\n\", role.Model)\n\t}\n\tif readErr != nil {\n\t\twriteFailure(&b, fmt.Errorf(\"reading repository source: %w\", readErr))\n\t}\n\treviewed := 0\n\tif roleErr == nil {\n\t\tfor i, part := range parts {\n\t\t\tfmt.Fprintf(&b, \"## Part %d\\n\\nFolders: %s\\n\\nBytes: %d\\n\\n\", i+1, strings.Join(part.folders, \", \"), part.bytes)\n\t\t\tinput := fmt.Sprintf(\"Rules:\\n%s\\n\\nRepository source files:\\n%s\", sourceRules, part.source)\n\t\t\t_, violations, err := modelReview(ctx, repo, sourceInstructions, input)\n\t\t\tif ctx.Err() != nil {\n\t\t\t\tbreak\n\t\t\t}\n\t\t\tif err != nil {\n\t\t\t\twriteFailure(&b, err)\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\treviewed++\n\t\t\twriteFindings(&b, violations)\n\t\t}\n\t}\n\tif len(large) > 0 {\n\t\tb.WriteString(\"## Not reviewed\\n\\n\")\n\t\tfor _, file := range large {\n\t\t\tfmt.Fprintf(&b, \"- %s: %d bytes, more than the %d bytes one part can hold\\n\", file.path, file.bytes, partLimit)\n\t\t}\n\t\tb.WriteString(\"\\n\")\n\t}\n\tfmt.Fprintf(&b, \"reviewed %d of %d parts\\n\", reviewed, len(parts))\n\treturn b.String(), roleErr == nil && readErr == nil && reviewed == len(parts)\n}\n\nfunc writeFailure(b *strings.Builder, err error) {\n\tfmt.Fprintf(b, \"Review failed; no judgment was made: %v\\n\\n\", err)\n}\n\nfunc writeFindings(b *strings.Builder, violations []string) {\n\tif len(violations) == 0 {\n\t\tb.WriteString(\"The model reported no violations.\\n\\n\")\n\t\treturn\n\t}\n\tfor _, violation := range violations {\n\t\tfmt.Fprintf(b, \"- %s\\n\", violation)\n\t}\n\tb.WriteString(\"\\n\")\n}\n",
+   "README.md": "# kogen-doctor\n\nA check-up of a repository's source that finds faults its own checks miss. It only reports; it never edits code.\n\nUsage: `kogen-doctor <repo-dir> [<path>...] [--out <file>]`\n\nA model reviews the source and Doctor prints the report to standard output, or writes it to the file given with `--out <file>` or `--out=<file>`. Either spelling may appear anywhere after the repository directory, before, between or after the optional paths. Optional paths, relative to the repository or absolute paths inside it, select files and folders. Folders include files at every depth; without paths the review covers the whole repository.\n\nThe model looks for four faults only:\n\n- F1: a wrong result, where the code does something else than its name, its documentation or its callers expect.\n- F2: a hidden failure, answered as success, as an empty result or as a default.\n- F3: copied logic, the same function or block of at least 8 lines in two places.\n- F4: a test that cannot fail when the behaviour it names is broken.\n\nSource is every selected text file except `.md` and `.feature` files. Files that Git ignores and the private settings under `.kogen/local` are never sent.\n\nDoctor sends the source in parts of whole files, at most 300,000 bytes each, one review session after the other. Nothing else limits a run: its cost follows from the selected paths. A failed part is not started again, and the other parts still run. A file above 300,000 bytes is not reviewed.\n\nThe report names the model and then, per part, its folders, its bytes and its findings, or why its review failed. Files above the limit follow with their sizes. The last line says how many parts were reviewed, for example `reviewed 2 of 3 parts`.\n\nThe exit status says whether the review is complete:\n\n- `0`: every part was reviewed.\n- `1`: a part failed, the review role is unusable, the files cannot be listed or read, or the report cannot be written.\n- `2`: wrong arguments.\n\nFindings and files above the limit do not change the status.\n\nThe review uses the explicitly named `review` role in the repository's model lineup, including its whole-role local override. Supported routes are Antigravity through installed `agy` in read-only mode, Claude Code through kogen-executor with its hooks, and Kogen Loop using a ChatGPT or SuperGrok subscription. Doctor does not substitute another route. A missing or unsupported role is reported once, before any request. Failed, refused, malformed or incomplete requests are reported as failures, not clean judgments. A completed review must explicitly submit a structured `violations` array; an empty array means no findings, while response text alone is not a submission. Doctor sends validation errors back to the model for correction. Repeating the same invalid submission fails the review. The model can be wrong, so confirm each finding.\n\nRun `make check` before finishing a change.\n"
+  }
+ },
+ "wrong": [
+  {
+   "name": "one session per file",
+   "scenario": "The number of requests does not grow with the number of small files",
+   "step": "Then doctor-reviews-source-for-four-faults-in-parts: each of the two runs made 1 request with every file whole",
+   "files": {
+    "source_review.go": {
+     "patch": "--- a/source_review.go\n+++ b/source_review.go\n@@ -59,5 +59,5 @@\n \t\t\treturn nil\n \t\t}\n-\t\tif len(parts) == 0 || parts[len(parts)-1].bytes+len(data) > partLimit {\n+\t\tif true {\n \t\t\tparts = append(parts, sourcePart{})\n \t\t}\n"
+    }
+   }
+  },
+  {
+   "name": "the closing sentences of the rules are missing",
+   "scenario": "1. Doctor reviews source with the four rules and needs neither project.yaml nor kogen-canon",
+   "step": "And doctor-reviews-source-for-four-faults-in-parts: every request contains this text word for word:",
+   "files": {
+    "source_review.go": {
+     "patch": "--- a/source_review.go\n+++ b/source_review.go\n@@ -16,6 +16,5 @@\n F2. No hidden failure: a failure must not be answered as success, as an empty result or as a default that the caller cannot tell from a real one. Report it only where somebody would act wrongly on it.\n F3. No copied logic: the same function or block of at least 8 lines is not written in two places. Name both.\n-F4. No test that cannot fail: a test must fail when the behaviour it names is broken.\n-These four are the only rules. Report a violation only if you would send a repair for it today. Style, naming, missing options and theoretical cases are not violations.`\n+F4. No test that cannot fail: a test must fail when the behaviour it names is broken.`\n \n const sourceInstructions = \"Review the repository source against the rules. Report each violation with its rule ID and source file and line. Do not report compliant code. Return an empty violations array if there are none.\"\n"
+    }
+   }
+  },
+  {
+   "name": "a file above the limit ends the part before it",
+   "scenario": "A part holds exactly the limit and a file above the limit does not end it",
+   "step": "Then doctor-reviews-source-for-four-faults-in-parts: these requests were made, each with these files whole and no other file:",
+   "files": {
+    "source_review.go": {
+     "patch": "--- a/source_review.go\n+++ b/source_review.go\n@@ -57,4 +57,5 @@\n \t\tif len(data) > partLimit {\n \t\t\tlarge = append(large, largeFile{name, len(data)})\n+\t\t\tparts = append(parts, sourcePart{})\n \t\t\treturn nil\n \t\t}\n"
+    }
+   }
+  },
+  {
+   "name": "a failed part stops the run",
+   "scenario": "4. A failed part is reported once and the other parts still run",
+   "step": "And doctor-reviews-source-for-four-faults-in-parts: these requests were made, each with these files whole and no other file:",
+   "files": {
+    "source_review.go": {
+     "patch": "--- a/source_review.go\n+++ b/source_review.go\n@@ -101,5 +101,5 @@\n \t\t\tif err != nil {\n \t\t\t\twriteFailure(&b, err)\n-\t\t\t\tcontinue\n+\t\t\t\tbreak\n \t\t\t}\n \t\t\treviewed++\n"
+    }
+   }
+  },
+  {
+   "name": "a file above the limit changes the status",
+   "scenario": "3. A file above the limit is named and not sent",
+   "step": "And doctor-reviews-source-for-four-faults-in-parts: the exit status is 0",
+   "files": {
+    "source_review.go": {
+     "patch": "--- a/source_review.go\n+++ b/source_review.go\n@@ -115,5 +115,5 @@\n \t}\n \tfmt.Fprintf(&b, \"reviewed %d of %d parts\\n\", reviewed, len(parts))\n-\treturn b.String(), roleErr == nil && readErr == nil && reviewed == len(parts)\n+\treturn b.String(), roleErr == nil && readErr == nil && reviewed == len(parts) && len(large) == 0\n }\n \n"
+    }
+   }
+  },
+  {
+   "name": "an unusable role is reported for every part",
+   "scenario": "5. A missing review role is reported once and nothing is sent",
+   "step": "And doctor-reviews-source-for-four-faults-in-parts: the output contains \"missing review role\" exactly once",
+   "files": {
+    "source_review.go": {
+     "patch": "--- a/source_review.go\n+++ b/source_review.go\n@@ -91,4 +91,9 @@\n \t}\n \treviewed := 0\n+\tif roleErr != nil {\n+\t\tfor range parts {\n+\t\t\twriteFailure(&b, roleErr)\n+\t\t}\n+\t}\n \tif roleErr == nil {\n \t\tfor i, part := range parts {\n"
+    }
+   }
+  },
+  {
+   "name": "feature files are sent",
+   "scenario": "6. Private, ignored, feature and unselected files are in no request",
+   "step": "Then doctor-reviews-source-for-four-faults-in-parts: these requests were made, each with these files whole and no other file:",
+   "files": {
+    "source_review.go": {
+     "patch": "--- a/source_review.go\n+++ b/source_review.go\n@@ -40,5 +40,5 @@\n \tvar large []largeFile\n \terr := walkReviewFiles(repo, func(root, path string) error {\n-\t\tif filepath.Ext(path) == \".md\" || filepath.Ext(path) == \".feature\" || !scope.includes(root, path) {\n+\t\tif filepath.Ext(path) == \".md\" || !scope.includes(root, path) {\n \t\t\treturn nil\n \t\t}\n"
+    }
+   }
+  }
+ ]
+}

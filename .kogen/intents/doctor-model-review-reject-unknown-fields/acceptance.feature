@@ -21,20 +21,14 @@ Feature: Reject unreadable structured review submissions
   Scenario: Keep ordered findings with trailing whitespace
     Given doctor-model-review-reject-unknown-fields: the native review call submits these raw arguments:
       """
-      {"violations":["a.feature: First finding","a.feature: Second finding"]}
+      {"violations":["F1 a.go:1 First finding","F1 a.go:1 Second finding"]}
 
       """
     When doctor-model-review-reject-unknown-fields: I run Doctor on the review repository
-    Then doctor-model-review-reject-unknown-fields: Doctor exits 0 and reports this principles judgment:
+    Then doctor-model-review-reject-unknown-fields: Doctor exits 0 and reports this judgment:
       """
-      Feature files reviewed: 1
-
-      The model reported these scenarios as forbidden by a principle:
-
-      - a.feature: First finding
-      - a.feature: Second finding
-
-      Model judgments can be wrong; confirm each before acting on it.
+      - F1 a.go:1 First finding
+      - F1 a.go:1 Second finding
       """
 
   Scenario: Keep a clean review with no findings
@@ -43,11 +37,7 @@ Feature: Reject unreadable structured review submissions
       {"violations":[]}
       """
     When doctor-model-review-reject-unknown-fields: I run Doctor on the review repository
-    Then doctor-model-review-reject-unknown-fields: Doctor exits 0 and reports this principles judgment:
+    Then doctor-model-review-reject-unknown-fields: Doctor exits 0 and reports this judgment:
       """
-      Feature files reviewed: 1
-
-      The model reported no scenario that a principle forbids.
-
-      Model judgments can be wrong; confirm each before acting on it.
+      The model reported no violations.
       """

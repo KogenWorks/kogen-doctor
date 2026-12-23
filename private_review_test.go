@@ -94,7 +94,7 @@ func TestNestedCheckoutIgnoreRules(t *testing.T) {
 
 func TestIgnoreLookupFailureClosesReviews(t *testing.T) {
 	repo := t.TempDir()
-	writeFiles(t, repo, map[string]string{".git/placeholder": "", "README.md": "principles", "a.feature": "Feature: A", "a.go": "package a"})
+	writeFiles(t, repo, map[string]string{".git/placeholder": "", "README.md": "## Principles\n", "a.feature": "Feature: A", "a.go": "package a"})
 	bin := t.TempDir()
 	writeFiles(t, bin, map[string]string{"git": "#!/bin/sh\nexit 2\n", "kogen-canon": "#!/bin/sh\nif [ \"$1\" = rules ]; then echo rule; fi\n"})
 	for _, name := range []string{"git", "kogen-canon"} {

@@ -94,7 +94,7 @@ Given(`${prefix}a repository with a README, a feature file, a source file and a 
   this.program = path.join(this.home, '.kogen', 'claude-code', claudeVersion);
   this.answers = { principles: [], canon: [] };
   put(this.repo, '.kogen/models.yaml', 'models:\n  review: {executor: claude-code, model: claude-haiku-5-5, effort: low}\n');
-  put(this.repo, 'README.md', '# Shop\n\nRoom principles: no hard limits on time.\n');
+  put(this.repo, 'README.md', '# Shop\n\n## Principles\n\nNo hard limits on time.\n');
   put(this.repo, 'work.feature', 'Feature: Work\n  Scenario: Stop at a deadline\n    Given a step\n');
   put(this.repo, 'main.go', 'package main\n\nfunc main() {}\n');
   put(this.program, 'claude', reviewProgram.replaceAll('__NODE__', process.execPath).replaceAll('__VERSION__', claudeVersion), 0o755);

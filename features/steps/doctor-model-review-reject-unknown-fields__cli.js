@@ -65,7 +65,7 @@ function fixture(world, role) {
   world.env = { HOME: world.home, PATH: `${bin}:/usr/bin:/bin` };
   write(path.join(world.repo, '.kogen/project.yaml'), "version: 1\ncommands:\n  checks:\n    - name: fixture\n      run: 'true'\n");
   write(path.join(world.repo, '.kogen/models.yaml'), `models:\n  review: {${role}}\n`);
-  write(path.join(world.repo, 'README.md'), 'Room principle: Never stop useful work solely because time elapsed.\n');
+  write(path.join(world.repo, 'README.md'), '## Principles\n\nNever stop useful work solely because time elapsed.\n');
   write(path.join(world.repo, 'a.feature'), 'Feature: Work\n  Scenario: Keep working\n    Given useful work remains\n');
   write(path.join(bin, 'kogen-canon'), '#!/bin/sh\nexit 0\n', 0o700);
   return bin;
@@ -101,8 +101,8 @@ When(`${slug}: I run Doctor on the review repository`, { timeout: -1 }, async fu
 });
 
 function principlesResult(result) {
-  const match = /^## Room principles review\n\nModel: [^\n]+\n\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(result.stdout);
-  assert.ok(match, `got ${JSON.stringify(result)}, want a Room principles review`);
+  const match = /^## Scenario review\n\nModel: [^\n]+\n\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(result.stdout);
+  assert.ok(match, `got ${JSON.stringify(result)}, want a Scenario review`);
   return match[1].trimEnd();
 }
 Then(`${slug}: Doctor makes no judgment, reporting {string} and exiting {int}`, function (prefix, code) {

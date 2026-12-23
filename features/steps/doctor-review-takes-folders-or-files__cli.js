@@ -21,7 +21,7 @@ function put(dir, name, text) {
 function repository(files) {
   const dir = temp();
   put(dir, '.kogen/project.yaml', 'version: 1\ncommands:\n  checks:\n    - name: ok\n      run: "true"\n');
-  put(dir, 'README.md', 'Room principles: Work must not stop solely because a time limit was reached.\n');
+  put(dir, 'README.md', '## Principles\n\nWork must not stop solely because a time limit was reached.\n');
   for (const [name, text] of Object.entries(files)) put(dir, name, text);
   return { dir, files };
 }

@@ -5,16 +5,25 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
 
-const reviewInstructions = `You review a repository's Gherkin feature files against the Room principles in its README.
-Report every scenario whose steps prove behaviour that a principle forbids, for example a hard stop on time or on count.
-Do not report scenarios that comply with the principles.
-Write one line per violating scenario, in this form:
-<feature file>: <scenario name> — <the principle it breaks and why>
+const reviewInstructions = `You review a repository's Gherkin scenarios against the rules written down in its README.
+Report every scenario whose steps contradict one of these rules, and say which rule it contradicts.
+Do not report scenarios that comply with the rules.
+Write one line per contradicting scenario, quoting the rule word for word, in this form:
+<feature file>: <scenario name> — "<the quoted rule>": <why the scenario contradicts it>
 Return an empty violations array if there are none.`
+
+const noRulesReason = "README.md has no section on principles or rules. To run this review, add a heading such as `## Principles` to README.md and write the rules below it"
+
+var (
+	readmeHeading = regexp.MustCompile(`^ {0,3}(#{1,6})(?:[ \t]|$)`)
+	rulesWord     = regexp.MustCompile(`(?i)(?:^|[^\pL\pN_])_*(?:principles|rules)_*(?:[^\pL\pN_]|$)`)
+	codeFence     = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})(.*)$")
+)
 
 type principlesReview struct {
 	Skipped    string
@@ -48,11 +57,50 @@ func findFeatures(repo string, scope reviewScope) ([]featureFile, error) {
 	sort.Slice(features, func(i, j int) bool { return features[i].Path < features[j].Path })
 	return features, err
 }
+
+// ruleSections returns, in file order, every README section whose heading names principles or rules.
+func ruleSections(readme string) string {
+	var rules strings.Builder
+	level := 0  // heading level of the section being copied; 0 outside one
+	fence := "" // opening marker of the current fenced code block
+	for _, line := range strings.SplitAfter(strings.TrimPrefix(readme, "\ufeff"), "\n") {
+		text := strings.TrimRight(line, "\r\n")
+		marker := codeFence.FindStringSubmatch(text)
+		switch {
+		case fence != "":
+			if marker != nil && strings.HasPrefix(marker[1], fence) && strings.TrimSpace(marker[2]) == "" {
+				fence = ""
+			}
+		case marker != nil && (marker[1][0] == '~' || !strings.Contains(marker[2], "`")):
+			fence = marker[1]
+		default:
+			if heading := readmeHeading.FindStringSubmatch(text); heading != nil && (level == 0 || len(heading[1]) <= level) {
+				level = 0
+				if rulesWord.MatchString(text) {
+					level = len(heading[1])
+				}
+			}
+		}
+		if level > 0 {
+			rules.WriteString(line)
+		}
+	}
+	return rules.String()
+}
 func reviewPrinciples(ctx context.Context, repo string, scope reviewScope) principlesReview {
 	var review principlesReview
-	readmePath := filepath.Join(repo, "README.md")
+	features, err := findFeatures(repo, scope)
+	if err != nil {
+		review.Problem = "reading features: " + err.Error()
+		return review
+	}
+	review.Features = len(features)
+	if len(features) == 0 {
+		review.Skipped = "no Gherkin feature files"
+		return review
+	}
 	var readme []byte
-	err := walkReviewFiles(repo, func(root, path string) error {
+	err = walkReviewFiles(repo, func(root, path string) error {
 		if path != filepath.Join(root, "README.md") {
 			return nil
 		}
@@ -64,26 +112,13 @@ func reviewPrinciples(ctx context.Context, repo string, scope reviewScope) princ
 		review.Problem = "reading features: " + err.Error()
 		return review
 	}
-	if readme == nil {
-		if _, err := os.Stat(readmePath); err != nil && !os.IsNotExist(err) {
-			review.Problem = err.Error()
-		} else {
-			review.Skipped = "no README.md with Room principles"
-		}
-		return review
-	}
-	features, err := findFeatures(repo, scope)
-	if err != nil {
-		review.Problem = "reading features: " + err.Error()
-		return review
-	}
-	review.Features = len(features)
-	if len(features) == 0 {
-		review.Skipped = "no Gherkin feature files"
+	rules := ruleSections(string(readme))
+	if rules == "" {
+		review.Skipped = noRulesReason
 		return review
 	}
 	var input strings.Builder
-	fmt.Fprintf(&input, "README.md (repository instructions and Room principles):\n\n%s\n", readme)
+	fmt.Fprintf(&input, "Rules from README.md:\n\n%s\n", rules)
 	for _, f := range features {
 		fmt.Fprintf(&input, "\nFeature file %s:\n\n%s\n", f.Path, f.Text)
 	}
@@ -94,7 +129,7 @@ func reviewPrinciples(ctx context.Context, repo string, scope reviewScope) princ
 	return review
 }
 func renderReview(b *strings.Builder, review principlesReview) {
-	b.WriteString("## Room principles review\n\n")
+	b.WriteString("## Scenario review\n\n")
 	switch {
 	case review.Skipped != "":
 		fmt.Fprintf(b, "Not run: %s.\n\n", review.Skipped)

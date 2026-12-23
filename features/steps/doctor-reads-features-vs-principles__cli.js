@@ -17,7 +17,7 @@ function makeRepo(principle, feature) {
   fs.mkdirSync(path.join(dir, '.kogen'));
   fs.mkdirSync(path.join(dir, 'features'));
   fs.writeFileSync(path.join(dir, '.kogen', 'project.yaml'), 'version: 1\ncommands:\n  checks:\n    - name: ok\n      run: true\n');
-  fs.writeFileSync(path.join(dir, 'README.md'), principle + '\n');
+  fs.writeFileSync(path.join(dir, 'README.md'), `## Principles\n\n${principle}\n`);
   fs.writeFileSync(path.join(dir, 'features', 'work.feature'), feature + '\n');
   return { dir, principle };
 }
@@ -75,10 +75,10 @@ Given('doctor-reads-features-vs-principles: the doctor is built', function () {
   }
   this.binary = binary;
 });
-Given('doctor-reads-features-vs-principles: a repository with these Room principles:', function (text) { this.principle = text; });
+Given('doctor-reads-features-vs-principles: a repository with these principles:', function (text) { this.principle = text; });
 Given('doctor-reads-features-vs-principles: the repository has this feature:', function (text) { this.repo = makeRepo(this.principle, text); });
-Given('doctor-reads-features-vs-principles: repositories with {int} and {int} scenarios and the same Room principle', function (a, b) {
-  const principle = 'Room principles: Work must not be stopped solely because a count limit was reached.';
+Given('doctor-reads-features-vs-principles: repositories with {int} and {int} scenarios and the same principle', function (a, b) {
+  const principle = 'Work must not be stopped solely because a count limit was reached.';
   this.repos = [a, b].map(count => {
     const names = Array.from({ length: count }, (_, i) => `Count stop ${i + 1}`);
     const feature = 'Feature: Work\n' + names.map(n => `  Scenario: ${n}\n    Given work remains\n    When the count limit is reached\n    Then work stops`).join('\n');

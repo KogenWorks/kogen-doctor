@@ -68,7 +68,7 @@ function baseFiles(dir) {
   put(dir, '.kogen/models.yaml', 'models:\n  shape: {executor: claude-code, model: claude-sonnet-5-5, effort: high}\n  build: {executor: claude-code, model: claude-sonnet-5-5, effort: high}\n  review: {executor: claude-code, model: claude-haiku-5-5, effort: low}\n');
   put(dir, '.kogen/local/models.yaml', 'models:\n  review: {executor: claude-code, model: claude-sonnet-5-5, effort: high}\n# LOCAL-MODELS-MARKER\n');
   put(dir, '.kogen/local/deep/settings.yaml', 'token: LOCAL-NESTED-MARKER\n');
-  put(dir, 'README.md', '# Fixture\n\nRoom principles: README-MARKER, no hard limits on time.\n');
+  put(dir, 'README.md', '# Fixture\n\n## Principles\n\nREADME-MARKER, no hard limits on time.\n');
   put(dir, 'x.feature', 'Feature: X\n  Scenario: LEGIT-FEATURE-MARKER\n    Given a step\n');
   put(dir, 'pkg/y.feature', 'Feature: Y\n  Scenario: Y-MARKER\n    Given a step\n');
   put(dir, 'a.go', 'package main // LEGIT-SOURCE-MARKER\n');

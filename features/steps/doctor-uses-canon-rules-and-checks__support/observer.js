@@ -31,7 +31,7 @@ async function main() {
     assert.throws(() => s.clean(bad));
     bad = copy(go); bad.report += '\nWeekly check-up\n';
     assert.throws(() => s.wording(bad));
-    bad = copy(go); bad.report = bad.report.replace('## Room principles review', 'omitted').replace('features/work.feature: Stop at a deadline', 'omitted');
+    bad = copy(go); bad.report = bad.report.replace('## Scenario review', 'omitted').replace('features/work.feature: Stop at a deadline', 'omitted');
     assert.throws(() => s.unchanged(bad));
     bad = copy(batch); bad[1].requests.push(...bad[1].requests);
     assert.throws(() => s.bounded(bad, 2));

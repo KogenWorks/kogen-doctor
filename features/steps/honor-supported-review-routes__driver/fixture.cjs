@@ -5,7 +5,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 
-const labels = ['Room principles review', 'Canon review'];
+const labels = ['Scenario review', 'Canon review'];
 const findings = ['chosen/case.feature: Scoped case — fixture principle finding', 'RULE-FIXTURE: chosen/source.go:1 — fixture Canon finding'];
 const clean = ['The model reported no scenario that a principle forbids.', 'The model reported no canon violations.'];
 const failure = 'Review failed; no judgment was made:';
@@ -127,7 +127,7 @@ async function run(build, spec, reply, destination) {
     const teamReview = spec.route === 'antigravity' ? '  review: {executor: claude-code, model: claude-sonnet-5-5, effort: low}\n' : review;
     put(repo, '.kogen/models.yaml', 'models:\n  shape: {executor: claude-code, model: claude-sonnet-5-5, effort: high}\n  build: {provider: chatgpt, model: gpt-6.1-terra, effort: high}\n' + teamReview);
     if (spec.route === 'antigravity') put(repo, '.kogen/local/models.yaml', 'models:\n' + review);
-    put(repo, 'README.md', '# README-FIXTURE\n');
+    put(repo, 'README.md', '# Fixture\n\n## Principles\n\nREADME-FIXTURE\n');
     put(repo, 'chosen/case.feature', 'Feature: FEATURE-SELECTED\n  Scenario: Scoped case\n    Given a fixture\n');
     put(repo, 'chosen/source.go', 'package example // SOURCE-SELECTED\n');
     put(repo, 'outside.feature', 'Feature: FEATURE-OUTSIDE\n');

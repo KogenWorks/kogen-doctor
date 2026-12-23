@@ -1,11 +1,11 @@
-Feature: Review features against Room principles
+Feature: Review features against the principles in the README
   This feature checks the model review through the doctor command.
 
   Scenario: Report each forbidden scenario
     Given doctor-reads-features-vs-principles: the doctor is built
-    And doctor-reads-features-vs-principles: a repository with these Room principles:
+    And doctor-reads-features-vs-principles: a repository with these principles:
       """
-      Room principles: Work must not be stopped solely because a time limit or a count limit was reached.
+      Work must not be stopped solely because a time limit or a count limit was reached.
       """
     And doctor-reads-features-vs-principles: the repository has this feature:
       """
@@ -28,6 +28,6 @@ Feature: Review features against Room principles
 
   Scenario: Review collections without one request per scenario
     Given doctor-reads-features-vs-principles: the doctor is built
-    And doctor-reads-features-vs-principles: repositories with 10 and 100 scenarios and the same Room principle
+    And doctor-reads-features-vs-principles: repositories with 10 and 100 scenarios and the same principle
     When doctor-reads-features-vs-principles: I run the doctor on both with a local model service
     Then doctor-reads-features-vs-principles: each review sends every scenario and uses at most 1 model request

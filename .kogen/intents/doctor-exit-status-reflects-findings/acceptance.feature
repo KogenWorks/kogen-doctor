@@ -25,10 +25,10 @@ Feature: Doctor's exit status reflects what it found
     Then doctor-exit-status-reflects-findings: the exit status is 1
     And doctor-exit-status-reflects-findings: the check that creates "later-check-ran" ran
     And doctor-exit-status-reflects-findings: the report has these sections in this order:
-      | unit-tests             |
-      | later                  |
-      | Room principles review |
-      | Canon review           |
+      | unit-tests      |
+      | later           |
+      | Scenario review |
+      | Canon review    |
     And doctor-exit-status-reflects-findings: the report contains "1 test, 1 failure"
     And doctor-exit-status-reflects-findings: the line above the passed line names 1 of "check"
     And doctor-exit-status-reflects-findings: the last line of the report is "passed 1 of 2"
@@ -41,9 +41,9 @@ Feature: Doctor's exit status reflects what it found
     When doctor-exit-status-reflects-findings: I run Doctor on the repository with "--out" and a report file
     Then doctor-exit-status-reflects-findings: the exit status is 1
     And doctor-exit-status-reflects-findings: the report has these sections in this order:
-      | unit-tests             |
-      | Room principles review |
-      | Canon review           |
+      | unit-tests      |
+      | Scenario review |
+      | Canon review    |
     And doctor-exit-status-reflects-findings: the report contains "1 test, 1 failure"
     And doctor-exit-status-reflects-findings: the line above the passed line names 1 of "check"
     And doctor-exit-status-reflects-findings: the last line of the report is "passed 0 of 1"

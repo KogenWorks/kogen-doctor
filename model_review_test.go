@@ -28,7 +28,7 @@ func TestReviewRoleLocalOverride(t *testing.T) {
 }
 func TestExecutorReviewResults(t *testing.T) {
 	repo := t.TempDir()
-	writeFiles(t, repo, map[string]string{"README.md": "principles", "a.feature": "Feature: A", ".kogen/models.yaml": "models:\n  review: {executor: claude-code, model: claude-haiku-5-5, effort: low}\n"})
+	writeFiles(t, repo, map[string]string{"README.md": "## Principles\n", "a.feature": "Feature: A", ".kogen/models.yaml": "models:\n  review: {executor: claude-code, model: claude-haiku-5-5, effort: low}\n"})
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("KOGEN_CLAUDE_CODE_URL", "http://127.0.0.1:9")
@@ -78,7 +78,7 @@ func TestMissingRoleWhenReviewsCannotRun(t *testing.T) {
 }
 func TestNativeReviewRoleDoesNotStartClaude(t *testing.T) {
 	repo := t.TempDir()
-	writeFiles(t, repo, map[string]string{"README.md": "principles", "a.feature": "Feature: A", ".kogen/models.yaml": "models:\n  review: {provider: chatgpt, model: gpt-6.1-terra, effort: high}\n"})
+	writeFiles(t, repo, map[string]string{"README.md": "## Principles\n", "a.feature": "Feature: A", ".kogen/models.yaml": "models:\n  review: {provider: chatgpt, model: gpt-6.1-terra, effort: high}\n"})
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	bin := filepath.Join(home, ".kogen", "claude-code", claudecode.Version, "claude")
@@ -116,7 +116,7 @@ func TestReviewRoleRequiresModelAndEffort(t *testing.T) {
 
 func TestAntigravityReviewUsesIsolatedWorkingDirectory(t *testing.T) {
 	repo := t.TempDir()
-	writeFiles(t, repo, map[string]string{"README.md": "principles", "a.feature": "Feature: A", ".kogen/models.yaml": "models:\n  review: {executor: antigravity, model: fixture, effort: low}\n", "outside.go": "private"})
+	writeFiles(t, repo, map[string]string{"README.md": "## Principles\n", "a.feature": "Feature: A", ".kogen/models.yaml": "models:\n  review: {executor: antigravity, model: fixture, effort: low}\n", "outside.go": "private"})
 	bin := t.TempDir()
 	script := `#!/bin/sh
 if [ -e outside.go ] || [ -e .kogen/models.yaml ]; then exit 1; fi

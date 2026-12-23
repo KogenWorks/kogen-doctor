@@ -18,7 +18,7 @@ function writeRepo(world, review) {
   fs.mkdirSync(path.join(repo, 'other'), { recursive: true });
   fs.writeFileSync(path.join(repo, '.kogen', 'project.yaml'), "commands:\n  checks:\n    - name: ok\n      run: 'true'\n");
   fs.writeFileSync(path.join(repo, '.kogen', 'models.yaml'), lineup(review));
-  fs.writeFileSync(path.join(repo, 'README.md'), '# Fixture\n\nRoom principles: no hard limits on time.\n');
+  fs.writeFileSync(path.join(repo, 'README.md'), '# Fixture\n\n## Principles\n\nNo hard limits on time.\n');
   fs.writeFileSync(path.join(repo, 'selected', 'src', 'main.rs'), 'fn main() {}\n');
   fs.writeFileSync(path.join(repo, 'other', 'lib.rs'), 'pub fn other() {}\n');
   world.repo = repo;
@@ -78,8 +78,8 @@ Then(P + 'the Canon review section says the code review was not run and contains
   assert.ok(body.includes(text), `canon section does not contain ${text}:\n${body}`);
 });
 
-Then(P + 'the Room principles review section says {string}', function (text) {
-  const body = section(this, 'Room principles review');
+Then(P + 'the Scenario review section says {string}', function (text) {
+  const body = section(this, 'Scenario review');
   assert.ok(body.includes(text), `principles section does not say ${text}:\n${body}`);
 });
 

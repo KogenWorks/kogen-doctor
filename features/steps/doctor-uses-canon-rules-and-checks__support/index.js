@@ -8,7 +8,7 @@ const https = require('node:https');
 const { spawn, spawnSync } = require('node:child_process');
 const root = path.resolve(__dirname, '../../..');
 const dataPath = path.join(root, '.kogen/intents/doctor-uses-canon-rules-and-checks/canon-fixtures.json');
-const principle = 'Room principles: Work must not stop solely because a time limit was reached.';
+const principle = 'Work must not stop solely because a time limit was reached.';
 const principleFinding = 'features/work.feature: Stop at a deadline — time limit forbids continued work.';
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-canon-'));
 function put(dir, name, text) {
@@ -20,7 +20,7 @@ function fixture(stack, state, count = 1) {
   const dir = temp();
   const files = {
     '.kogen/project.yaml': 'version: 1\ncommands:\n  checks:\n    - name: ok\n      run: "printf ran > deterministic-marker; echo declared-ok"\n',
-    'README.md': principle + '\n',
+    'README.md': `## Principles\n\n${principle}\n`,
     'features/work.feature': 'Feature: Work\n  Scenario: Stop at a deadline\n    Given work remains\n    When a time limit is reached\n    Then work stops\n'
   };
   const sources = {};
@@ -173,7 +173,7 @@ function unchanged(result) {
   assert.ok(result.report.includes(`## ${checkName}\n`), 'configured check disappeared');
   assert.match(result.report.slice(result.report.indexOf(`## ${checkName}\n`)), /Exit code: 0/);
   assert.equal(fs.readFileSync(path.join(result.repo.dir, 'deterministic-marker'), 'utf8'), 'ran');
-  assert.match(result.report, /## Room principles review/);
+  assert.match(result.report, /## Scenario review/);
   assert.ok(result.report.includes(principleFinding), 'existing principles finding disappeared');
   const principles = result.requests.filter(r => JSON.stringify(r.request).includes(principle) && JSON.stringify(r.request).includes('Stop at a deadline'));
   assert.equal(principles.length, 1, 'principles review must stay a separate request');

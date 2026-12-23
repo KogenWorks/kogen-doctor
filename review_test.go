@@ -22,7 +22,7 @@ func writeFiles(t *testing.T, repo string, files map[string]string) {
 }
 func TestReviewPrinciplesFailures(t *testing.T) {
 	repo := project(t, "commands:\n  checks:\n    - name: ok\n      run: 'true'\n")
-	writeFiles(t, repo, map[string]string{"README.md": "principles", "a.feature": "Feature: A"})
+	writeFiles(t, repo, map[string]string{"README.md": "## Principles\n", "a.feature": "Feature: A"})
 	for _, models := range []string{"", "models:\n  shape: {executor: claude-code, model: claude-sonnet-5-5, effort: high}\n", "models:\n  review: {executor: not-supported, model: unused, effort: high}\n"} {
 		if models != "" {
 			writeFiles(t, repo, map[string]string{".kogen/models.yaml": models})
@@ -33,14 +33,50 @@ func TestReviewPrinciplesFailures(t *testing.T) {
 		}
 	}
 }
+func TestRuleSections(t *testing.T) {
+	for _, tc := range []struct{ name, readme, want string }{
+		{"stops at same level", "# Shop\nintro\n## Principles\n- a\n## Install\nrun\n", "## Principles\n- a\n"},
+		{"stops at higher level", "### Project rules\n- a\n## Install\nrun\n", "### Project rules\n- a\n"},
+		{"keeps lower headings", "## Rules\n#### Prices\n- a\n", "## Rules\n#### Prices\n- a\n"},
+		{"any case and level", "###### House RULES\n- a\n", "###### House RULES\n- a\n"},
+		{"emphasised with underscores", "## __Principles__\n- a\n# Use\n## _Project rules_\n- b\n", "## __Principles__\n- a\n## _Project rules_\n- b\n"},
+		{"several sections in order", "# Principles\n- a\n# Use\nrun\n## Rules\n- b", "# Principles\n- a\n## Rules\n- b"},
+		{"adjacent sections", "## Rules\n- a\n## Principles\n- b\n", "## Rules\n- a\n## Principles\n- b\n"},
+		{"byte order mark and CRLF", "\ufeff## Principles\r\n- a\r\n", "## Principles\r\n- a\r\n"},
+		{"heading in backtick fence", "```markdown\n## Principles\n- a\n```\n", ""},
+		{"heading in tilde fence", "~~~\n```\n## Principles\n~~~\n", ""},
+		{"shorter marker does not close", "````\n```\n## Principles\n````\n", ""},
+		{"fence does not end a section", "## Rules\n```sh\n# comment\n```\n- a\n## Use\n", "## Rules\n```sh\n# comment\n```\n- a\n"},
+		{"inline code is no fence", "```a``` text\n## Rules\n", "## Rules\n"},
+		{"word in text only", "# Shop\nWe have principles and rules.\n", ""},
+		{"part of a word", "## Overrules\n## Principled\n## rules_engine\n", ""},
+		{"empty", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ruleSections(tc.readme); got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
 func TestReviewPrinciplesSkipped(t *testing.T) {
-	for name, files := range map[string]map[string]string{"no features": {"README.md": "Room principles\n"}, "no readme": {"a.feature": "Feature: A\n"}} {
-		t.Run(name, func(t *testing.T) {
+	const noRules = "README.md has no section on principles or rules. To run this review, add a heading such as `## Principles` to README.md and write the rules below it"
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{"no features", map[string]string{"README.md": "## Principles\n"}, "no Gherkin feature files"},
+		{"neither rules nor features", map[string]string{"README.md": "# Shop\n"}, "no Gherkin feature files"},
+		{"no readme", map[string]string{"a.feature": "Feature: A\n"}, noRules},
+		{"no rules section", map[string]string{"README.md": "principles\n", "a.feature": "Feature: A\n"}, noRules},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			repo := t.TempDir()
-			writeFiles(t, repo, files)
+			writeFiles(t, repo, tc.files)
 			review := reviewPrinciples(t.Context(), repo, nil)
-			if review.Skipped == "" || review.Problem != "" {
-				t.Fatalf("%+v", review)
+			if review.Skipped != tc.want || review.Problem != "" {
+				t.Errorf("got %+v, want skipped %q", review, tc.want)
 			}
 		})
 	}
@@ -76,7 +112,7 @@ func TestReviewPrinciplesDoesNotFollowReadmeSymlink(t *testing.T) {
 	for _, rootKind := range []string{"physical", "symlink"} {
 		t.Run(rootKind, func(t *testing.T) {
 			repo := t.TempDir()
-			writeFiles(t, repo, map[string]string{".kogen/local/private.md": "secret", "a.feature": "Feature: A"})
+			writeFiles(t, repo, map[string]string{".kogen/local/private.md": "## Principles\n", "a.feature": "Feature: A"})
 			if err := os.Symlink(filepath.Join(repo, ".kogen/local/private.md"), filepath.Join(repo, "README.md")); err != nil {
 				t.Fatal(err)
 			}
@@ -88,7 +124,7 @@ func TestReviewPrinciplesDoesNotFollowReadmeSymlink(t *testing.T) {
 				}
 			}
 			review := reviewPrinciples(t.Context(), root, nil)
-			if review.Skipped != "no README.md with Room principles" || review.Problem != "" {
+			if review.Skipped != noRulesReason || review.Problem != "" {
 				t.Fatalf("unexpected review: %+v", review)
 			}
 		})

@@ -61,7 +61,7 @@ function writeRepo(world, featureCount, models) {
   fs.mkdirSync(path.join(repo, '.kogen'), { recursive: true });
   fs.writeFileSync(path.join(repo, '.kogen', 'project.yaml'), "commands:\n  checks:\n    - name: ok\n      run: 'true'\n");
   if (models !== null) fs.writeFileSync(path.join(repo, '.kogen', 'models.yaml'), models);
-  fs.writeFileSync(path.join(repo, 'README.md'), '# Fixture\n\nRoom principles: README-MARKER-5, no hard limits on time.\n');
+  fs.writeFileSync(path.join(repo, 'README.md'), '# Fixture\n\n## Principles\n\nREADME-MARKER-5, no hard limits on time.\n');
   fs.writeFileSync(path.join(repo, 'marker.txt'), 'SOURCE-MARKER-9\n');
   for (let i = 1; i <= featureCount; i++) {
     fs.writeFileSync(path.join(repo, `f${i}.feature`), `Feature: F${i}\n  Scenario: FEATURE-MARKER-${i}\n    Given a step\n`);
@@ -158,8 +158,8 @@ Then('doctor-review-through-executor-v3: the run exits with a nonzero code', fun
   assert.notEqual(this.result.status, 0, `doctor exited zero\n${this.result.stdout}\n${this.result.stderr}`);
 });
 
-Then('doctor-review-through-executor-v3: the Room principles review section lists {string} and names model {string}', function (line, model) {
-  const text = section(this, 'Room principles review');
+Then('doctor-review-through-executor-v3: the Scenario review section lists {string} and names model {string}', function (line, model) {
+  const text = section(this, 'Scenario review');
   assert.ok(text.split('\n').some((l) => l.trim() === `- ${line}`), `principles section does not list ${line}:\n${text}`);
   assert.ok(text.includes(`Model: ${model}`), `principles section does not name model ${model}:\n${text}`);
 });
@@ -187,8 +187,8 @@ Then('doctor-review-through-executor-v3: one Claude Code prompt contains both {s
   assert.ok(runs.some((r) => r.text.includes(first) && r.text.includes(second)), `no prompt of ${runs.length} contains both ${first} and ${second}\n${this.result.stdout}\n${this.result.stderr}`);
 });
 
-Then('doctor-review-through-executor-v3: the Room principles review section says the review failed and names the missing role {string}', function (role) {
-  const text = section(this, 'Room principles review');
+Then('doctor-review-through-executor-v3: the Scenario review section says the review failed and names the missing role {string}', function (role) {
+  const text = section(this, 'Scenario review');
   const expression = new RegExp(`no judgment was made: .*\\b${role}\\b`);
   assert.ok(text.split('\n').some((l) => expression.test(l)), `principles section does not report the missing ${role} role:\n${text}`);
 });

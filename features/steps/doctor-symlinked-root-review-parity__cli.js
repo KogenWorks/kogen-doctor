@@ -70,7 +70,7 @@ function makeRepository(extra) {
   put(physical, '.kogen/project.yaml', "commands:\n  checks:\n    - name: ok\n      run: 'true'\n");
   put(physical, '.kogen/models.yaml', 'models:\n  shape: {executor: claude-code, model: claude-sonnet-5-5, effort: high}\n  build: {executor: claude-code, model: claude-sonnet-5-5, effort: high}\n  review: {executor: claude-code, model: claude-haiku-5-5, effort: low}\n');
   put(physical, '.kogen/local/settings.yaml', 'token: PRIVATE-SETTINGS-TOKEN\n');
-  put(physical, 'README.md', '# Fixture\n\nRoom principles: README-MARKER, no hard limits on time.\n');
+  put(physical, 'README.md', '# Fixture\n\n## Principles\n\nREADME-MARKER, no hard limits on time.\n');
   put(physical, 'x.feature', 'Feature: X\n  Scenario: X-MARKER\n    Given a step\n');
   put(physical, 'pkg/y.feature', 'Feature: Y\n  Scenario: Y-MARKER\n    Given a step\n');
   put(physical, 'other/z.feature', 'Feature: Z\n  Scenario: Z-MARKER\n    Given a step\n');

@@ -116,7 +116,7 @@ func TestOutputFlagForms(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := project(t, "commands:\n  checks:\n    - name: local\n      run: 'true'\n")
-			writeFiles(t, repo, map[string]string{"README.md": "principles", "a.go": "package a", "outside.feature": "Feature: outside", ".kogen/models.yaml": "invalid: ["})
+			writeFiles(t, repo, map[string]string{"README.md": "## Principles\n", "a.go": "package a", "outside.feature": "Feature: outside", ".kogen/models.yaml": "invalid: ["})
 			out := filepath.Join(t.TempDir(), "report")
 			args := []string{repo}
 			if tc.equals {
@@ -174,7 +174,7 @@ func TestInvalidPathSpelling(t *testing.T) {
 }
 func TestScopedRunKeepsWholeRepositoryChecks(t *testing.T) {
 	repo := project(t, "commands:\n  checks:\n    - name: mark\n      run: touch marker\n")
-	writeFiles(t, repo, map[string]string{"README.md": "principles", "selected/a.go": "package a", "outside.feature": "Feature: outside", "go.mod": "module github.com/old/kogen-loop\n"})
+	writeFiles(t, repo, map[string]string{"README.md": "## Principles\n", "selected/a.go": "package a", "outside.feature": "Feature: outside", "go.mod": "module github.com/old/kogen-loop\n"})
 	bin := t.TempDir()
 	canon := "#!/bin/sh\nprintf '%s\n' \"$*\" >> \"$CANON_LOG\"\nif [ \"$1\" = rules ]; then echo rules; fi\n"
 	if err := os.WriteFile(filepath.Join(bin, "kogen-canon"), []byte(canon), 0700); err != nil {

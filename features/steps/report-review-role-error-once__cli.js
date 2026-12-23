@@ -17,7 +17,7 @@ function writeRepo(world, review) {
   fs.mkdirSync(path.join(repo, '.kogen'), { recursive: true });
   fs.writeFileSync(path.join(repo, '.kogen', 'project.yaml'), "commands:\n  checks:\n    - name: ok\n      run: 'true'\n");
   fs.writeFileSync(path.join(repo, '.kogen', 'models.yaml'), lineup(review));
-  fs.writeFileSync(path.join(repo, 'README.md'), '# Fixture\n\nRoom principles: no hard limits on time.\n');
+  fs.writeFileSync(path.join(repo, 'README.md'), '# Fixture\n\n## Principles\n\nNo hard limits on time.\n');
   fs.writeFileSync(path.join(repo, 'main.go'), 'package main\n\nfunc main() {}\n');
   world.repo = repo;
   world.home = path.join(root, 'home');
@@ -88,9 +88,9 @@ Then(P + 'the Canon review section does not contain {string}', timeout, function
   assert.ok(!body.includes(text), `Canon review section contains ${JSON.stringify(text)}:\n${body}`);
 });
 
-Then(P + 'the Room principles review section contains {string}', timeout, function (text) {
-  const body = section(this, 'Room principles review');
-  assert.ok(body.includes(text), `Room principles review section does not contain ${JSON.stringify(text)}:\n${body}`);
+Then(P + 'the Scenario review section contains {string}', timeout, function (text) {
+  const body = section(this, 'Scenario review');
+  assert.ok(body.includes(text), `Scenario review section does not contain ${JSON.stringify(text)}:\n${body}`);
 });
 
 Then(P + 'the report says the check passed', timeout, function () {

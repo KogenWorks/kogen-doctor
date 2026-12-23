@@ -1,5 +1,5 @@
 Feature: Doctor reviews call their model through kogen-executor
-  This feature covers kogen-doctor's two model reviews: the Room principles review and the canon review.
+  This feature covers kogen-doctor's two model reviews: the Scenario review and the canon review.
   Each takes its model from the review role of the repository's lineup and runs it through Claude Code.
 
   Background:
@@ -15,7 +15,7 @@ Feature: Doctor reviews call their model through kogen-executor
     And doctor-review-through-executor-v3: a fake Claude Code that answers the principles review with "f1.feature: FEATURE-MARKER-1 — breaks a principle" and the canon review with "CANON-RULE-ONE: marker.txt:1 breaks the rule"
     When doctor-review-through-executor-v3: I run doctor on the repository
     Then doctor-review-through-executor-v3: the run exits with code 0
-    And doctor-review-through-executor-v3: the Room principles review section lists "f1.feature: FEATURE-MARKER-1 — breaks a principle" and names model "claude-haiku-5-5"
+    And doctor-review-through-executor-v3: the Scenario review section lists "f1.feature: FEATURE-MARKER-1 — breaks a principle" and names model "claude-haiku-5-5"
     And doctor-review-through-executor-v3: the Canon review section lists "CANON-RULE-ONE: marker.txt:1 breaks the rule"
     And doctor-review-through-executor-v3: Claude Code ran 2 times
     And doctor-review-through-executor-v3: every Claude Code run used model "claude-haiku-5-5" with effort "low"
@@ -41,7 +41,7 @@ Feature: Doctor reviews call their model through kogen-executor
     And doctor-review-through-executor-v3: a fake Claude Code that reports no violations
     When doctor-review-through-executor-v3: I run doctor on the repository
     Then doctor-review-through-executor-v3: the run exits with a nonzero code
-    And doctor-review-through-executor-v3: the Room principles review section says the review failed and names the missing role "review"
+    And doctor-review-through-executor-v3: the Scenario review section says the review failed and names the missing role "review"
     And doctor-review-through-executor-v3: Claude Code ran 0 times
 
   Scenario: A repository without a lineup file has no review role
@@ -50,5 +50,5 @@ Feature: Doctor reviews call their model through kogen-executor
     And doctor-review-through-executor-v3: a fake Claude Code that reports no violations
     When doctor-review-through-executor-v3: I run doctor on the repository
     Then doctor-review-through-executor-v3: the run exits with a nonzero code
-    And doctor-review-through-executor-v3: the Room principles review section says the review failed and names the missing role "review"
+    And doctor-review-through-executor-v3: the Scenario review section says the review failed and names the missing role "review"
     And doctor-review-through-executor-v3: Claude Code ran 0 times

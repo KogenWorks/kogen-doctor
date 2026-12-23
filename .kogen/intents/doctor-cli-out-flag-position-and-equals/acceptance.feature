@@ -12,15 +12,15 @@ Feature: Write the doctor report with --out anywhere after the repository
 
   Scenario: Put the separated output option before the selected file
     When doctor-cli-out-flag-position-and-equals: I run doctor on that repository with arguments "--out outFile a.go"
-    Then doctor-cli-out-flag-position-and-equals: the report is written only to outFile and its Room principles review contains "Not run: no Gherkin feature files."
+    Then doctor-cli-out-flag-position-and-equals: the report is written only to outFile and its Scenario review contains "Not run: no Gherkin feature files."
 
   Scenario: Use equals without selected files
     When doctor-cli-out-flag-position-and-equals: I run doctor on that repository with arguments "--out=outFile"
-    Then doctor-cli-out-flag-position-and-equals: the report is written only to outFile and its Room principles review contains "Review failed; no judgment was made:"
+    Then doctor-cli-out-flag-position-and-equals: the report is written only to outFile and its Scenario review contains "Review failed; no judgment was made:"
 
   Scenario: Use equals with a selected file
     When doctor-cli-out-flag-position-and-equals: I run doctor on that repository with arguments "--out=outFile a.go"
-    Then doctor-cli-out-flag-position-and-equals: the report is written only to outFile and its Room principles review contains "Not run: no Gherkin feature files."
+    Then doctor-cli-out-flag-position-and-equals: the report is written only to outFile and its Scenario review contains "Not run: no Gherkin feature files."
 
   Scenario: Reject a missing separated value
     When doctor-cli-out-flag-position-and-equals: I run doctor on that repository with arguments "--out"

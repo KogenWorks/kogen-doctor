@@ -8,7 +8,7 @@ Feature: Doctor lets model reviews finish
     And doctor-let-model-reviews-finish: a fake kogen-canon on the PATH
     And doctor-let-model-reviews-finish: a fake Claude Code that pauses 3 seconds and then answers the principles review with "f.feature: SLOW-SCENARIO — forbids nothing but is reported" and the canon review with "CANON-RULE-ONE marker.txt:1 — marker file in the repository"
     When doctor-let-model-reviews-finish: I run kogen-doctor on the repository
-    Then doctor-let-model-reviews-finish: the Room principles review section lists "f.feature: SLOW-SCENARIO — forbids nothing but is reported"
+    Then doctor-let-model-reviews-finish: the Scenario review section lists "f.feature: SLOW-SCENARIO — forbids nothing but is reported"
     And doctor-let-model-reviews-finish: the Canon review section lists "CANON-RULE-ONE marker.txt:1 — marker file in the repository"
     And doctor-let-model-reviews-finish: Claude Code ran 2 times with model "claude-haiku-5-5" and effort "low"
     And doctor-let-model-reviews-finish: the run took at least 6 seconds
@@ -19,7 +19,7 @@ Feature: Doctor lets model reviews finish
     And doctor-let-model-reviews-finish: a fake kogen-canon on the PATH
     And doctor-let-model-reviews-finish: a fake Claude Code that pauses 1 seconds and then <ending>
     When doctor-let-model-reviews-finish: I run kogen-doctor on the repository
-    Then doctor-let-model-reviews-finish: the Room principles review section says the review failed and does not report a clean review
+    Then doctor-let-model-reviews-finish: the Scenario review section says the review failed and does not report a clean review
     And doctor-let-model-reviews-finish: the Canon review section says the review failed and does not report a clean review
 
     Examples:

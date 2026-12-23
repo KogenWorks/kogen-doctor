@@ -11,7 +11,7 @@ Feature: Doctor reports a review role problem once
     Then report-review-role-error-once: the run exits with code 1
     And report-review-role-error-once: the report contains "missing review role" exactly once
     And report-review-role-error-once: the Canon review section contains "Review failed"
-    And report-review-role-error-once: the Room principles review section contains "Not run: no Gherkin feature files."
+    And report-review-role-error-once: the Scenario review section contains "Not run: no Gherkin feature files."
     And report-review-role-error-once: the report says the check passed
 
   Scenario: A missing review role with empty canon rules keeps the no-rules reason
@@ -22,7 +22,7 @@ Feature: Doctor reports a review role problem once
     And report-review-role-error-once: the report contains "missing review role" exactly once
     And report-review-role-error-once: the Canon review section contains "there are no rules for this repository"
     And report-review-role-error-once: the Canon review section does not contain "Review failed"
-    And report-review-role-error-once: the Room principles review section contains "Not run: no Gherkin feature files."
+    And report-review-role-error-once: the Scenario review section contains "Not run: no Gherkin feature files."
     And report-review-role-error-once: the report says the check passed
 
   Scenario: A review role not served by Claude Code with canon rules is reported once
@@ -32,7 +32,7 @@ Feature: Doctor reports a review role problem once
     Then report-review-role-error-once: the run exits with code 1
     And report-review-role-error-once: the report contains "review role requires executor: claude-code" exactly once
     And report-review-role-error-once: the Canon review section contains "Review failed"
-    And report-review-role-error-once: the Room principles review section contains "Not run: no Gherkin feature files."
+    And report-review-role-error-once: the Scenario review section contains "Not run: no Gherkin feature files."
     And report-review-role-error-once: the report says the check passed
 
   Scenario: A review role not served by Claude Code with empty canon rules keeps the no-rules reason
@@ -43,5 +43,5 @@ Feature: Doctor reports a review role problem once
     And report-review-role-error-once: the report contains "review role requires executor: claude-code" exactly once
     And report-review-role-error-once: the Canon review section contains "there are no rules for this repository"
     And report-review-role-error-once: the Canon review section does not contain "Review failed"
-    And report-review-role-error-once: the Room principles review section contains "Not run: no Gherkin feature files."
+    And report-review-role-error-once: the Scenario review section contains "Not run: no Gherkin feature files."
     And report-review-role-error-once: the report says the check passed

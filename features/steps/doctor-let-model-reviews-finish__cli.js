@@ -105,7 +105,7 @@ Given(`${prefix}: a repository with a README, a feature file, a source file and 
   fs.mkdirSync(this.bin, { recursive: true });
   fs.writeFileSync(path.join(this.repo, '.kogen', 'project.yaml'), "commands:\n  checks:\n    - name: ok\n      run: 'true'\n");
   fs.writeFileSync(path.join(this.repo, '.kogen', 'models.yaml'), 'models:\n  review: {executor: claude-code, model: claude-haiku-5-5, effort: low}\n');
-  fs.writeFileSync(path.join(this.repo, 'README.md'), '# Fixture\n\nRoom principles: no hard limits on time.\n');
+  fs.writeFileSync(path.join(this.repo, 'README.md'), '# Fixture\n\n## Principles\n\nNo hard limits on time.\n');
   fs.writeFileSync(path.join(this.repo, 'marker.txt'), 'SOURCE-MARKER-9\n');
   fs.writeFileSync(path.join(this.repo, 'f.feature'), 'Feature: F\n  Scenario: SLOW-SCENARIO\n    Given a step\n');
 });
@@ -140,8 +140,8 @@ When(`${prefix}: I run kogen-doctor on the repository`, timeout, function () {
   assert.notEqual(this.result.status, null, 'kogen-doctor was terminated by a signal');
 });
 
-Then(`${prefix}: the Room principles review section lists {string}`, timeout, function (line) {
-  const text = section(this, 'Room principles review');
+Then(`${prefix}: the Scenario review section lists {string}`, timeout, function (line) {
+  const text = section(this, 'Scenario review');
   assert.ok(text.split('\n').some((l) => l.trim() === `- ${line}`), `principles section does not list ${line}:\n${text}\n${this.result.stderr}`);
 });
 
@@ -163,8 +163,8 @@ Then(`${prefix}: Claude Code ran {int} times with model {string} and effort {str
   }
 });
 
-Then(`${prefix}: the Room principles review section says the review failed and does not report a clean review`, timeout, function () {
-  const text = section(this, 'Room principles review');
+Then(`${prefix}: the Scenario review section says the review failed and does not report a clean review`, timeout, function () {
+  const text = section(this, 'Scenario review');
   assert.ok(text.includes('Review failed; no judgment was made:'), `principles section does not report the failure:\n${text}`);
   assert.ok(!text.includes('reported no scenario'), `principles section presents the failed review as clean:\n${text}`);
 });

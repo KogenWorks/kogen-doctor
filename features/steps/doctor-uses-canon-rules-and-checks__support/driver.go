@@ -71,7 +71,7 @@ func main() {
 	feature, _ := os.ReadFile(filepath.Join(repo, "features/work.feature"))
 	principles := post(string(readme) + string(feature))
 	canon := post(string(rules) + code.String())
-	report := "## ok\n\nExit code: 0\n\n## Room principles review\n\n" + principles + "\n\n## Canon review\n\n" + string(checks)
+	report := "## ok\n\nExit code: 0\n\n## Scenario review\n\n" + principles + "\n\n## Canon review\n\n" + string(checks)
 	if canon != "NO VIOLATIONS" {
 		report += canon + "\n"
 	}

@@ -1,6 +1,6 @@
 Feature: Doctor reviews code using the repository's canon
   This feature covers problem group D in factory-work-by-problem.
-  Canon review augments, rather than replaces, deterministic checks and Room principles review.
+  Canon review augments, rather than replaces, deterministic checks and Scenario review.
 
   Background:
     Given doctor-uses-canon-rules-and-checks: the doctor executable is built

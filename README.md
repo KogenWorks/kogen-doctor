@@ -14,7 +14,18 @@ The exit status says what Doctor found:
 
 With status 1 the line above `passed N of M` names each cause and its number. What a model reports does not change the status.
 
-The report also contains a model review of the selected Gherkin features (`*.feature` files outside `.git`) against the Room principles in the repository's `README.md`. It lists each scenario the model reports as proving behaviour a principle forbids, such as a hard stop on time or count. Both reviews use the explicitly named `review` role in the repository's model lineup, including its whole-role local override. Supported routes are Antigravity through installed `agy` in read-only mode, Claude Code through kogen-executor with its hooks, and Kogen Loop using a ChatGPT or SuperGrok subscription. Doctor does not substitute another route. If no features are selected, the principles review is not run. Missing or unsupported roles and failed, refused, malformed or incomplete requests are reported as failures, not clean judgments. A completed review must explicitly submit a structured `violations` array; an empty array means no findings, while response text alone is not a submission. Doctor sends validation errors back to the model for correction. Repeating the same invalid submission fails the review. The model can be wrong, so confirm each finding.
+The report also contains a `Scenario review`: a model compares the scenarios in the selected Gherkin features (`*.feature` files outside `.git`) with the rules the repository has written down, and lists each scenario it reports as contradicting one of them. The rules are every section of the repository's `README.md` whose heading contains the word "principles" or "rules", in any case and at any level, each up to the next heading of the same or a higher level. Write the heading with `#`; a heading inside a fenced code block does not count. For example:
+
+```markdown
+## Principles
+
+- A long import is never stopped because of the time it takes.
+- Every failed payment is shown to the customer.
+```
+
+Only these sections and the selected scenarios are sent to the model. Without feature files, or without such a section, the Scenario review is not run: the report says why, and that is not a failure.
+
+Both reviews use the explicitly named `review` role in the repository's model lineup, including its whole-role local override. Supported routes are Antigravity through installed `agy` in read-only mode, Claude Code through kogen-executor with its hooks, and Kogen Loop using a ChatGPT or SuperGrok subscription. Doctor does not substitute another route. Missing or unsupported roles and failed, refused, malformed or incomplete requests are reported as failures, not clean judgments. A completed review must explicitly submit a structured `violations` array; an empty array means no findings, while response text alone is not a submission. Doctor sends validation errors back to the model for correction. Repeating the same invalid submission fails the review. The model can be wrong, so confirm each finding.
 
 Doctor also requires `kogen-canon` on PATH. It obtains the repository's stack-specific rules, runs canon checks, and sends the rules and selected repository source files to the same model for a separate code review. The report includes check findings and model-reported rule violations with their locations; failures to obtain rules, run checks, or complete the model review are reported rather than treated as clean judgments. When kogen-canon has no rules for the repository, the code review is not run, which is not a failure. Confirm model findings before acting on them.
 

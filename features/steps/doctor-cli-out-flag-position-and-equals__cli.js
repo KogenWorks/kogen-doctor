@@ -48,8 +48,8 @@ function writtenReport(input, result, scopeNotice) {
   const report = fs.readFileSync(input.out, 'utf8');
   assert.ok(report.startsWith(`# Checks for ${input.repo} — `), 'the output file must contain the fixture report');
   assert.ok(report.endsWith('passed 1 of 1\n'), 'the report must include the passing check summary');
-  const principles = report.split(/^## /m).find(section => section.startsWith('Room principles review\n'));
-  if (!principles?.includes(scopeNotice)) throw new Error(`Room principles review did not contain: ${scopeNotice}`);
+  const principles = report.split(/^## /m).find(section => section.startsWith('Scenario review\n'));
+  if (!principles?.includes(scopeNotice)) throw new Error(`Scenario review did not contain: ${scopeNotice}`);
 }
 
 if (require.main === module) {
@@ -83,7 +83,7 @@ if (require.main === module) {
     this.outResult = run(binary, this.outFixture, args.split(' '));
   });
 
-  Then(prefix + 'the report is written only to outFile and its Room principles review contains {string}', function (scopeNotice) {
+  Then(prefix + 'the report is written only to outFile and its Scenario review contains {string}', function (scopeNotice) {
     writtenReport(this.outFixture, this.outResult, scopeNotice);
   });
 

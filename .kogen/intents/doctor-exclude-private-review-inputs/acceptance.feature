@@ -1,5 +1,5 @@
 Feature: Model reviews never receive ignored local files or private settings
-  This feature covers kogen-doctor's two model reviews, the Room principles review of feature files and the canon code review of source files.
+  This feature covers kogen-doctor's two model reviews, the Scenario review of feature files and the canon code review of source files.
   Ignored local files and the private settings under .kogen/local stay out of every request, however the review is scoped, while legitimate sources and feature text still reach it.
 
   Background:

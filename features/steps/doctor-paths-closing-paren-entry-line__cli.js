@@ -40,3 +40,8 @@ When('doctor-paths-closing-paren-entry-line: I run standalone doctor on the repo
 Then('doctor-paths-closing-paren-entry-line: the Go module paths section is exactly:', function (expected) {
   assertModuleSection(this.repo, this.stdout, expected);
 });
+
+Then('doctor-paths-closing-paren-entry-line: the report has no Go module paths section', function () {
+  assert.match(this.stdout, /^# Checks for /, `got no report: ${this.stdout}`);
+  assert.ok(!this.stdout.includes('## Go module paths for '), `got a Go module paths section, want none\n${this.stdout}`);
+});

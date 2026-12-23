@@ -78,4 +78,6 @@ Feature: Report stale Canon module and import paths
       """
     When doctor-recognize-stale-canon-imports: I run doctor on each repository
     Then doctor-recognize-stale-canon-imports: each run exits zero
-    And doctor-recognize-stale-canon-imports: every report names its repository and says clean
+    And doctor-recognize-stale-canon-imports: the report for "kogen-canon" names its repository and says clean
+    And doctor-recognize-stale-canon-imports: the report for "kogen-doctor" names its repository and says clean
+    And doctor-recognize-stale-canon-imports: the report for "canon-tools" has no Go module paths section

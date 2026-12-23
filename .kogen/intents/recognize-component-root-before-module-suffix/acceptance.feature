@@ -43,4 +43,4 @@ Feature: Go module declarations are matched by whole component path segments
   Scenario: An unrelated lookalike is clean in a renamed checkout
     Given recognize-component-root-before-module-suffix: a checkout folder named "checkout" whose go.mod declares module "github.com/old/kogen-loopish/pkg"
     When recognize-component-root-before-module-suffix: I run doctor on the checkout
-    Then recognize-component-root-before-module-suffix: the module section is clean
+    Then recognize-component-root-before-module-suffix: the report has no module section

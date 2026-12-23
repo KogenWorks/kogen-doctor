@@ -65,6 +65,11 @@ Then(`${prefix}: the module section lists exactly {string}`, { timeout: -1 }, fu
   assert.equal(lines.join(' | '), expected, describe(this));
 });
 
+Then(`${prefix}: the report has no module section`, { timeout: -1 }, function () {
+  assert.match(this.result.stdout, /^# Checks for /, describe(this));
+  assert.ok(!this.result.stdout.includes(heading), describe(this));
+});
+
 After({ timeout: -1 }, function () {
   while (folders.length > 0) fs.rmSync(folders.pop(), { recursive: true, force: true });
 });

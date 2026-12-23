@@ -8,6 +8,7 @@ import (
 )
 
 func TestInspectPathsDirectives(t *testing.T) {
+	noSection := map[string]bool{"old path only in attached comment": true, "local targets": true}
 	for _, tc := range []struct {
 		name, mod string
 		want      []pathFinding
@@ -65,8 +66,45 @@ func TestInspectPathsDirectives(t *testing.T) {
 				t.Fatal(err)
 			}
 			has, got := inspectPaths(repo)
-			if !has || !reflect.DeepEqual(got, tc.want) {
-				t.Fatalf("inspectPaths got %v, %v; want true, %v", has, got, tc.want)
+			if has == noSection[tc.name] || !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("inspectPaths got %v, %v; want %v, %v", has, got, !noSection[tc.name], tc.want)
+			}
+		})
+	}
+}
+
+func TestInspectPathsSection(t *testing.T) {
+	const app = "module example.com/app\n"
+	for _, tc := range []struct {
+		name, file, content string
+		want                bool
+	}{
+		{"unrelated module", "go.mod", app + "require example.com/money v1.2.0\nreplace example.com/money => ../money\n", false},
+		{"longer name", "go.mod", "module example.com/kogen-loop-tools\nrequire example.com/kogen-loop-tools v1.0.0\n", false},
+		{"local replace targets", "go.mod", app + "replace example.com/runner => ../kogen-loop\nreplace example.com/setup => /work/kogen-setup\n", false},
+		{"module", "go.mod", "module github.com/KogenAI/kogen-loop\n", true},
+		{"require", "go.mod", app + "require github.com/KogenAI/kogen-loop v1.0.0\n", true},
+		{"replace left side", "go.mod", app + "replace github.com/KogenAI/kogen-loop => ../loop\n", true},
+		{"replace right side", "go.mod", app + "replace example.com/runner => github.com/KogenAI/kogen-loop v1.0.0\n", true},
+		{"exclude", "go.mod", app + "exclude github.com/KogenAI/kogen-loop v1.0.0\n", true},
+		{"tool", "go.mod", app + "tool github.com/KogenAI/kogen-loop/cmd/loop\n", true},
+		{"import", "main.go", "package main\n\nimport _ \"github.com/KogenAI/kogen-loop/sys\"\n", true},
+		{"folder name without module", "tools/kogen-setup/go.mod", "go 1.22\n", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := filepath.Join(t.TempDir(), "app")
+			for name, content := range map[string]string{"go.mod": app, tc.file: tc.content} {
+				path := filepath.Join(repo, name)
+				if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			has, got := inspectPaths(repo)
+			if has != tc.want || got != nil {
+				t.Fatalf("inspectPaths got %v, %v; want %v, no findings", has, got, tc.want)
 			}
 		})
 	}

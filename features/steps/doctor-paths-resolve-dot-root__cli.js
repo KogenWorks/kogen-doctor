@@ -48,6 +48,14 @@ Then('doctor-paths-resolve-dot-root: both module sections list exactly {string}'
   }
 });
 
+Then('doctor-paths-resolve-dot-root: neither report has a Go module paths section', function () {
+  for (const [label, result] of [['.', this.dot], [this.repo, this.abs]]) {
+    assert.equal(result.error, undefined, `${label}: ${result.error}`);
+    assert.match(result.stdout, /^# Checks for /, `got no report for ${label}\n${result.stdout}\n${result.stderr}`);
+    assert.ok(!result.stdout.includes('## Go module paths for '), `got a module section for ${label}, want none\n${result.stdout}`);
+  }
+});
+
 When('doctor-paths-resolve-dot-root: I run the configured checks', function () {
   const yaml = fs.readFileSync('.kogen/project.yaml', 'utf8');
   const section = yaml.split(/\n\s*checks:\s*\n/)[1].split(/\n\s*acceptance:/)[0];

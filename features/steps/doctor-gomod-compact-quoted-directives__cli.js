@@ -40,3 +40,10 @@ Then('doctor-gomod-compact-quoted-directives: doctor exits {int} and the Go modu
   const want = [status, `${body}\n\n`];
   assert.deepEqual(got, want, `module report got ${JSON.stringify(got)}, want ${JSON.stringify(want)}\n${this.result.stderr}`);
 });
+
+Then('doctor-gomod-compact-quoted-directives: doctor exits {int} and the report has no Go module paths section', function (status) {
+  const { stdout, stderr } = this.result;
+  assert.equal(this.result.status, status, `doctor got ${this.result.status}, want ${status}\n${stdout}\n${stderr}`);
+  assert.match(stdout, /^# Checks for /, `got no report: ${stdout}\n${stderr}`);
+  assert.ok(!stdout.includes('## Go module paths for '), `got a Go module paths section, want none\n${stdout}`);
+});

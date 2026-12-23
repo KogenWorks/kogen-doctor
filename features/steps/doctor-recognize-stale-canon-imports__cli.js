@@ -63,9 +63,14 @@ Then(`${prefix}: the report for {string} identifies {string} and {string}`, func
   assert.ok(r.result.stdout.split('\n').some((line) => line.includes(file) && exactPath.test(line)), `report does not associate ${file} with ${value}: ${r.result.stdout}`);
 });
 
-Then(`${prefix}: every report names its repository and says clean`, function () {
-  for (const r of this.repos) {
-    assert.ok(r.result.stdout.includes(`## Go module paths for ${r.repo}`), `report does not name ${r.repo}: ${r.result.stdout}`);
-    assert.ok(r.result.stdout.includes('Clean: no old component paths.'), `report does not say clean: ${r.result.stdout}`);
-  }
+Then(`${prefix}: the report for {string} names its repository and says clean`, function (name) {
+  const r = this.repos.find((x) => x.name === name);
+  assert.ok(r.result.stdout.includes(`## Go module paths for ${r.repo}`), `report does not name ${r.repo}: ${r.result.stdout}`);
+  assert.ok(r.result.stdout.includes('Clean: no old component paths.'), `report does not say clean: ${r.result.stdout}`);
+});
+
+Then(`${prefix}: the report for {string} has no Go module paths section`, function (name) {
+  const r = this.repos.find((x) => x.name === name);
+  assert.ok(r.result.stdout.startsWith(`# Checks for ${r.repo}`), `got no report for ${r.repo}: ${r.result.stdout}`);
+  assert.ok(!r.result.stdout.includes('## Go module paths for '), `got a Go module paths section, want none: ${r.result.stdout}`);
 });

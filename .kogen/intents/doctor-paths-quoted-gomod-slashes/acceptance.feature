@@ -64,7 +64,4 @@ Feature: Scan Go module directives with quoted slashes
       tool example.com/helper//github.com/old/kogen-build
       """
     When doctor-paths-quoted-gomod-slashes: I run standalone doctor on the repository
-    Then doctor-paths-quoted-gomod-slashes: the Go module paths section contains exactly:
-      """
-      Clean: no old component paths.
-      """
+    Then doctor-paths-quoted-gomod-slashes: the report has no Go module paths section

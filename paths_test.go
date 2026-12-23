@@ -76,8 +76,9 @@ func TestInspectPaths(t *testing.T) {
 				want = []pathFinding{{"go.mod", tc.module}}
 			}
 			has, got := inspectPaths(repo)
-			if !has || !reflect.DeepEqual(got, want) {
-				t.Fatalf("inspectPaths = %v, %v, want true, %v", has, got, want)
+			wantSection := tc.name != "renamed lookalike"
+			if has != wantSection || !reflect.DeepEqual(got, want) {
+				t.Fatalf("inspectPaths = %v, %v, want %v, %v", has, got, wantSection, want)
 			}
 		})
 	}
@@ -86,11 +87,12 @@ func TestInspectPaths(t *testing.T) {
 func TestInspectPathsDotRoot(t *testing.T) {
 	for _, tc := range []struct {
 		name, dir, module string
+		section           bool
 		want              []pathFinding
 	}{
-		{"mismatched component", "kogen-doctor", "example.com/thing", []pathFinding{{"go.mod", "example.com/thing"}}},
-		{"matching component", "kogen-doctor", "github.com/KogenWorks/kogen-doctor", nil},
-		{"non-component", "my-app", "example.com/my-app", nil},
+		{"mismatched component", "kogen-doctor", "example.com/thing", true, []pathFinding{{"go.mod", "example.com/thing"}}},
+		{"matching component", "kogen-doctor", "github.com/KogenWorks/kogen-doctor", true, nil},
+		{"non-component", "my-app", "example.com/my-app", false, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := filepath.Join(t.TempDir(), tc.dir)
@@ -114,8 +116,8 @@ func TestInspectPathsDotRoot(t *testing.T) {
 			})
 			for _, root := range []string{".", repo} {
 				has, got := inspectPaths(root)
-				if !has || !reflect.DeepEqual(got, tc.want) {
-					t.Errorf("inspectPaths(%q) = %v, %v, want true, %v", root, has, got, tc.want)
+				if has != tc.section || !reflect.DeepEqual(got, tc.want) {
+					t.Errorf("inspectPaths(%q) = %v, %v, want %v, %v", root, has, got, tc.section, tc.want)
 				}
 			}
 		})

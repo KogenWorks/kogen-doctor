@@ -42,3 +42,8 @@ Then('doctor-paths-quoted-gomod-slashes: the Go module paths section contains ex
   const got = start === -1 ? '<section missing>' : this.stdout.slice(start + heading.length).trimEnd();
   assert.equal(got, expected, `Go module paths section got ${JSON.stringify(got)}, want ${JSON.stringify(expected)}`);
 });
+
+Then('doctor-paths-quoted-gomod-slashes: the report has no Go module paths section', function () {
+  assert.match(this.stdout, /^# Checks for /, `got no report: ${this.stdout}`);
+  assert.ok(!this.stdout.includes('## Go module paths for '), `got a Go module paths section, want none\n${this.stdout}`);
+});

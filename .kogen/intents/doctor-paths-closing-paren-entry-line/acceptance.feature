@@ -129,7 +129,4 @@ Feature: Report old Go module paths when a block closes on an entry
       replace example.com/c => ../kogen-doctor
       """
     When doctor-paths-closing-paren-entry-line: I run standalone doctor on the repository
-    Then doctor-paths-closing-paren-entry-line: the Go module paths section is exactly:
-      """
-      Clean: no old component paths.
-      """
+    Then doctor-paths-closing-paren-entry-line: the report has no Go module paths section

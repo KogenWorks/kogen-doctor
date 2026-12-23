@@ -18,7 +18,7 @@ Feature: Resolve a dot root before naming the repository
     Given doctor-paths-resolve-dot-root: the doctor binary is built
     And doctor-paths-resolve-dot-root: a repository directory named "my-app" whose go.mod declares "example.com/my-app"
     When doctor-paths-resolve-dot-root: I run doctor on "." inside the directory and on its absolute path
-    Then doctor-paths-resolve-dot-root: both module sections list exactly "none"
+    Then doctor-paths-resolve-dot-root: neither report has a Go module paths section
 
   Scenario: Configured checks pass
     When doctor-paths-resolve-dot-root: I run the configured checks

@@ -196,8 +196,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	report := renderReport(repo, start, results, &review, canon)
-	hasModules, findings := inspectPaths(repo)
-	if hasModules {
+	audited, findings := inspectPaths(repo)
+	if audited {
 		report += "\n" + renderPaths(repo, findings)
 	}
 	if hasOut {

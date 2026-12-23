@@ -47,6 +47,17 @@ func oldImport(path string) bool {
 	return false
 }
 
+func namesComponent(path string) bool {
+	for _, part := range strings.Split(path, "/") {
+		if _, ok := componentPaths[part]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// inspectPaths reports whether the repository has a go.mod and involves a
+// Kogen component, and lists the old component paths it uses.
 func inspectPaths(repo string) (bool, []pathFinding) {
 	repo, err := filepath.Abs(repo)
 	if err != nil {
@@ -72,6 +83,7 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 	if len(modules) == 0 {
 		return false, nil
 	}
+	involved := false
 	var findings []pathFinding
 	add := func(file, path string) {
 		rel, err := filepath.Rel(repo, file)
@@ -80,16 +92,18 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 		}
 	}
 	for _, file := range modules {
+		name := filepath.Base(filepath.Dir(file))
+		if file == filepath.Join(repo, "go.mod") {
+			name = filepath.Base(filepath.Clean(repo))
+		}
+		involved = involved || namesComponent(name)
 		data, err := os.ReadFile(file)
 		if err != nil {
 			continue
 		}
 		path := modulePath(string(data))
 		if path != "" {
-			name := filepath.Base(filepath.Dir(file))
-			if file == filepath.Join(repo, "go.mod") {
-				name = filepath.Base(filepath.Clean(repo))
-			}
+			involved = involved || namesComponent(path)
 			found, old := canonPath(path)
 			if found && old {
 				add(file, path)
@@ -211,6 +225,7 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 				if kind == "replace" && i == 1 && (strings.HasPrefix(path, ".") || strings.HasPrefix(path, "/")) {
 					continue
 				}
+				involved = involved || namesComponent(path)
 				found, old := canonPath(path)
 				if (found && old) || (!found && oldImport(path)) {
 					add(file, path)
@@ -225,12 +240,16 @@ func inspectPaths(repo string) (bool, []pathFinding) {
 		}
 		for _, imp := range parsed.Imports {
 			path, err := strconv.Unquote(imp.Path.Value)
-			if err == nil && oldImport(path) {
+			if err != nil {
+				continue
+			}
+			involved = involved || namesComponent(path)
+			if oldImport(path) {
 				add(file, path)
 			}
 		}
 	}
-	return true, findings
+	return involved, findings
 }
 
 func renderPaths(repo string, findings []pathFinding) string {

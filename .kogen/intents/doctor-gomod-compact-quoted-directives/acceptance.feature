@@ -97,7 +97,4 @@ Feature: Report old paths in compact quoted Go module directives
       )
       """
     When doctor-gomod-compact-quoted-directives: I run standalone doctor on the repository
-    Then doctor-gomod-compact-quoted-directives: doctor exits 0 and the Go module paths section is exactly:
-      """
-      Clean: no old component paths.
-      """
+    Then doctor-gomod-compact-quoted-directives: doctor exits 0 and the report has no Go module paths section

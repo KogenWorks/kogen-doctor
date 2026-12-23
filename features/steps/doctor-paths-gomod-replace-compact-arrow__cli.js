@@ -46,7 +46,7 @@ Given('doctor-paths-gomod-replace-compact-arrow: the repository file {string} co
 
 When('doctor-paths-gomod-replace-compact-arrow: I run doctor on each repository', function () {
   const stubs = fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-canon-stub-'));
-  fs.writeFileSync(path.join(stubs, 'kogen-canon'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(stubs, 'kogen-canon'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const env = { ...process.env, OPENAI_API_KEY: '', PATH: `${stubs}${path.delimiter}${process.env.PATH}` };
   for (const r of this.repos) {
     r.result = spawnSync(binary, [r.repo], { encoding: 'utf8', timeout: 100000, env });

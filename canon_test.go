@@ -12,10 +12,13 @@ func TestCanonReviewFailures(t *testing.T) {
 	repo := t.TempDir()
 	bin := t.TempDir()
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	for _, tc := range []struct{ name, script, problem, checkProblem string }{
-		{"empty rules", `if [ "$1" = check ]; then echo 'sample: 0'; fi`, "no rules", ""},
-		{"check failure", `if [ "$1" = rules ]; then echo rule; else echo broken; exit 2; fi`, "review", "canon check failed"},
-		{"missing role", `if [ "$1" = rules ]; then echo rule; else echo 'sample: 0'; fi`, "review", ""},
+	for _, tc := range []struct {
+		name, script, checkProblem, want string
+	}{
+		{"no rules", `if [ "$1" = check ]; then echo 'sample: 0'; echo 'skipped a folder' >&2; fi`, "", "Code review not run: there are no rules for this repository."},
+		{"check failure", `if [ "$1" = rules ]; then echo rule; else echo broken; exit 2; fi`, "canon check failed: exit status 2: broken", "Review failed"},
+		{"status 1 without finding", `if [ "$1" = check ]; then echo 'sample: 0'; echo broken >&2; exit 1; fi`, "canon check failed: exit status 1: sample: 0\nbroken", "Code review not run"},
+		{"missing role", `if [ "$1" = rules ]; then echo rule; else echo 'sample: 0'; fi`, "", "Review failed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(bin, "kogen-canon"), []byte("#!/bin/sh\n"+tc.script+"\n"), 0700); err != nil {
@@ -24,8 +27,8 @@ func TestCanonReviewFailures(t *testing.T) {
 			review := reviewCanon(t.Context(), repo, nil)
 			var report strings.Builder
 			renderCanon(&report, review)
-			if !strings.Contains(review.Problem, tc.problem) || !strings.Contains(review.CheckProblem, tc.checkProblem) || !strings.Contains(report.String(), "Review failed") || strings.Contains(report.String(), "reported no canon violations") {
-				t.Fatalf("%+v\n%s", review, report.String())
+			if review.CheckProblem != tc.checkProblem || len(review.Checks) != 0 || !strings.Contains(report.String(), tc.want) || strings.Contains(report.String(), "reported no canon violations") {
+				t.Fatalf("got %+v\n%s\nwant check problem %q and %q", review, report.String(), tc.checkProblem, tc.want)
 			}
 		})
 	}

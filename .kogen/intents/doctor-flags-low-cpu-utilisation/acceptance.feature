@@ -21,7 +21,7 @@ Feature: Doctor reports per-check CPU utilisation and flags low utilisation
       | name | run                      |
       | bad  | sleep 1; echo boom; exit 3 |
     When doctor-flags-low-cpu-utilisation: I run kogen-doctor on the scratch repository
-    Then doctor-flags-low-cpu-utilisation: the exit code is 0
+    Then doctor-flags-low-cpu-utilisation: the exit code is 1
     And doctor-flags-low-cpu-utilisation: the section for "bad" shows exit code 3
     And doctor-flags-low-cpu-utilisation: the section for "bad" has a utilisation line right after the Duration line matching the host core count
     And doctor-flags-low-cpu-utilisation: the section for "bad" has the line "boom"

@@ -83,6 +83,11 @@ Then(P + 'the Canon review section contains {string}', timeout, function (text) 
   assert.ok(body.includes(text), `Canon review section does not contain ${JSON.stringify(text)}:\n${body}`);
 });
 
+Then(P + 'the Canon review section does not contain {string}', timeout, function (text) {
+  const body = section(this, 'Canon review');
+  assert.ok(!body.includes(text), `Canon review section contains ${JSON.stringify(text)}:\n${body}`);
+});
+
 Then(P + 'the Room principles review section contains {string}', timeout, function (text) {
   const body = section(this, 'Room principles review');
   assert.ok(body.includes(text), `Room principles review section does not contain ${JSON.stringify(text)}:\n${body}`);

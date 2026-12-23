@@ -61,7 +61,7 @@ printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%%s"
 			if (tc.problem != "" && (!strings.Contains(review.Problem, tc.problem) || !strings.Contains(b.String(), "Review failed; no judgment was made:"))) || (tc.problem == "" && (review.Problem != "" || !strings.Contains(b.String(), "reported no scenario"))) {
 				t.Fatalf("review=%+v report=%s", review, b.String())
 			}
-			if tc.name == "unknown property" && (!review.ModelFailed || len(review.Violations) != 0 || review.Model != "claude-haiku-5-5" || !strings.Contains(b.String(), "Review failed; no judgment was made: unreadable model response")) {
+			if tc.name == "unknown property" && (review.Problem == "" || len(review.Violations) != 0 || review.Model != "claude-haiku-5-5" || !strings.Contains(b.String(), "Review failed; no judgment was made: unreadable model response")) {
 				t.Fatalf("got review=%+v report=%s; want failed review without findings", review, b.String())
 			}
 		})

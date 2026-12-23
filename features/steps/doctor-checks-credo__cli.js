@@ -67,6 +67,7 @@ function installStub(world, printed, code) {
   lines.push(`exit ${code}`);
   const file = path.join(dir, 'mix');
   fs.writeFileSync(file, lines.join('\n') + '\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, 'kogen-canon'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   world.stubDir = dir;
 }
 

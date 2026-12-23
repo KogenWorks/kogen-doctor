@@ -24,7 +24,7 @@ When('doctor-go-mod-factored-module: I run standalone doctor on the checkout', f
     fs.writeFileSync(path.join(config, 'project.yaml'), 'commands:\n  checks:\n    - name: ok\n      run: "true"\n');
     fs.writeFileSync(path.join(config, 'models.yaml'), 'models:\n  review: {executor: claude-code, model: claude-sonnet-5-5, effort: medium}\n');
     fs.writeFileSync(path.join(this.repo, 'go.mod'), this.mod + '\n');
-    fs.writeFileSync(path.join(work, 'kogen-canon'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
+    fs.writeFileSync(path.join(work, 'kogen-canon'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
     this.result = spawnSync(binary, [this.repo], {
       encoding: 'utf8',
       env: { ...process.env, PATH: `${work}${path.delimiter}${process.env.PATH}` },

@@ -74,7 +74,48 @@ func runCheck(ctx context.Context, repo string, c check) checkResult {
 	}
 	return result
 }
-func renderReport(repo string, start time.Time, results []checkResult, review *principlesReview, canon ...canonReview) string {
+
+// exitCauses lists why a run ends with status 1, as the report names them.
+func exitCauses(results []checkResult, review principlesReview, canon canonReview, oldPaths int) []string {
+	failedChecks, failedCommands, failedReviews, roleProblems := 0, 0, 0, 0
+	for _, r := range results {
+		if r.ExitCode != 0 {
+			failedChecks++
+		}
+	}
+	if canon.CheckProblem != "" {
+		failedCommands++
+	}
+	if canon.RulesFailed {
+		failedCommands++
+	} else if canon.Problem != "" {
+		failedReviews++
+	}
+	if review.Problem != "" {
+		failedReviews++
+	}
+	if canon.RoleProblem != "" {
+		roleProblems++
+	}
+	var causes []string
+	for _, cause := range []struct {
+		name  string
+		count int
+	}{
+		{"failed checks", failedChecks},
+		{"kogen-canon findings", len(canon.Checks)},
+		{"failed kogen-canon commands", failedCommands},
+		{"failed reviews", failedReviews},
+		{"review role problems", roleProblems},
+		{"old module paths", oldPaths},
+	} {
+		if cause.count > 0 {
+			causes = append(causes, fmt.Sprintf("%s (%d)", cause.name, cause.count))
+		}
+	}
+	return causes
+}
+func renderReport(repo string, start time.Time, results []checkResult, review *principlesReview, causes []string, canon ...canonReview) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Checks for %s — %s\n\n", repo, start.UTC().Format(time.RFC3339))
 	passed := 0
@@ -106,6 +147,9 @@ func renderReport(repo string, start time.Time, results []checkResult, review *p
 	}
 	for _, c := range canon {
 		renderCanon(&b, c)
+	}
+	if len(causes) > 0 {
+		fmt.Fprintf(&b, "Exit status 1: %s\n", strings.Join(causes, ", "))
 	}
 	fmt.Fprintf(&b, "passed %d of %d\n", passed, len(results))
 	return b.String()
@@ -186,17 +230,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if in, ok := session.Err().(*sys.Interrupted); ok {
 		return fail(in.ExitCode(), in.Error())
 	}
-	roleProblem := false
-	if review.Skipped != "" && canon.Problem != "" {
-		if _, roleErr := reviewRole(repo); roleErr != nil {
-			roleProblem = true
-			if canon.Problem != roleErr.Error() {
-				canon.Problem += "; " + roleErr.Error()
-			}
+	// With no principles review, a role error shows only if the canon review did not already fail on it.
+	if review.Skipped != "" {
+		if _, roleErr := reviewRole(repo); roleErr != nil && canon.Problem != roleErr.Error() {
+			canon.RoleProblem = roleErr.Error()
 		}
 	}
-	report := renderReport(repo, start, results, &review, canon)
 	audited, findings := inspectPaths(repo)
+	causes := exitCauses(results, review, canon, len(findings))
+	report := renderReport(repo, start, results, &review, causes, canon)
 	if audited {
 		report += "\n" + renderPaths(repo, findings)
 	}
@@ -208,7 +250,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(1, err.Error())
 	}
-	if len(findings) > 0 || review.ModelFailed || canon.ModelFailed || roleProblem {
+	if len(causes) > 0 {
 		return 1
 	}
 	return 0

@@ -15,7 +15,7 @@ function buildTools() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-audit-tools-'));
   const build = spawnSync('go', ['build', '-o', path.join(dir, 'kogen-doctor'), '.'], { encoding: 'utf8' });
   assert.equal(build.status, 0, `go build got ${build.status}, want 0: ${build.error || ''}\n${build.stdout}${build.stderr}`);
-  fs.writeFileSync(path.join(dir, 'kogen-canon'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, 'kogen-canon'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   tools = dir;
 }
 

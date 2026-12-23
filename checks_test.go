@@ -20,7 +20,7 @@ func TestReportTail(t *testing.T) {
 			for i := 1; i <= count; i++ {
 				fmt.Fprintf(&output, "line-%d\n", i)
 			}
-			report := renderReport("repo", time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), []checkResult{{Check: check{Name: "bad", Run: "command"}, ExitCode: 3, Output: output.String()}}, nil)
+			report := renderReport("repo", time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), []checkResult{{Check: check{Name: "bad", Run: "command"}, ExitCode: 3, Output: output.String()}}, nil, nil)
 			start := 1
 			if count > 40 {
 				start = count - 39
@@ -56,7 +56,7 @@ func TestRunCheck(t *testing.T) {
 	if r.ExitCode != 7 || r.Output != "final-bad\n" || r.Duration < time.Second {
 		t.Fatalf("slow failure: %+v", r)
 	}
-	report := renderReport(repo, time.Now(), []checkResult{ok, r}, nil)
+	report := renderReport(repo, time.Now(), []checkResult{ok, r}, nil, nil)
 	if !strings.Contains(report, "final-bad\n") || !strings.Contains(report, "Exit code: 7") || !strings.HasSuffix(report, "passed 1 of 2\n") {
 		t.Fatal(report)
 	}
@@ -199,6 +199,11 @@ func TestScopedRunKeepsWholeRepositoryChecks(t *testing.T) {
 func TestOutputWrittenAfterAllChecks(t *testing.T) {
 	repo := project(t, "commands:\n  checks:\n    - name: first\n      run: 'test \"$(cat report.md)\" = old && echo first > marker; exit 3'\n    - name: second\n      run: 'test \"$(cat report.md)\" = old && test \"$(cat marker)\" = first'\n")
 	writeFiles(t, repo, map[string]string{".kogen/models.yaml": "models:\n  review: {executor: claude-code, model: claude-haiku-5-5, effort: low}\n"})
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "kogen-canon"), []byte("#!/bin/sh\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	out := filepath.Join(repo, "report.md")
 	if err := os.WriteFile(out, []byte("old"), 0600); err != nil {
 		t.Fatal(err)
@@ -209,8 +214,37 @@ func TestOutputWrittenAfterAllChecks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code != 0 || stdout.Len() != 0 || stderr.Len() != 0 || !strings.HasSuffix(string(data), "passed 1 of 2\n") {
+	if code != 1 || stdout.Len() != 0 || stderr.Len() != 0 || !strings.HasSuffix(string(data), "\nExit status 1: failed checks (1)\npassed 1 of 2\n") {
 		t.Fatalf("code=%d stdout=%q stderr=%q report=%s", code, stdout.String(), stderr.String(), data)
+	}
+}
+func TestExitCauses(t *testing.T) {
+	failed, passed := checkResult{ExitCode: 3}, checkResult{}
+	for _, tc := range []struct {
+		name     string
+		results  []checkResult
+		review   principlesReview
+		canon    canonReview
+		oldPaths int
+		want     []string
+	}{
+		{name: "clean", results: []checkResult{passed}},
+		{name: "model findings", review: principlesReview{Violations: []string{"a"}}, canon: canonReview{Violations: []string{"b"}}},
+		{name: "skipped reviews", review: principlesReview{Skipped: "no features"}, canon: canonReview{Skipped: "no rules"}},
+		{name: "failed checks", results: []checkResult{failed, passed, failed}, want: []string{"failed checks (2)"}},
+		{name: "canon findings", canon: canonReview{Checks: []string{"a", "b", "c"}}, want: []string{"kogen-canon findings (3)"}},
+		{name: "failed check command", canon: canonReview{CheckProblem: "broken"}, want: []string{"failed kogen-canon commands (1)"}},
+		{name: "both commands failed", canon: canonReview{CheckProblem: "broken", Problem: "broken", RulesFailed: true}, want: []string{"failed kogen-canon commands (2)"}},
+		{name: "failed reviews", review: principlesReview{Problem: "refused"}, canon: canonReview{Problem: "refused"}, want: []string{"failed reviews (2)"}},
+		{name: "role problem", canon: canonReview{Skipped: "no rules", RoleProblem: "missing"}, want: []string{"review role problems (1)"}},
+		{name: "old module paths", oldPaths: 1, want: []string{"old module paths (1)"}},
+		{name: "two causes in order", results: []checkResult{failed}, oldPaths: 2, want: []string{"failed checks (1)", "old module paths (2)"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := exitCauses(tc.results, tc.review, tc.canon, tc.oldPaths); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 func TestOutputWriteFailure(t *testing.T) {
@@ -366,7 +400,7 @@ func TestReportUtilisation(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			report := renderReport("repo", time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), []checkResult{tc.result}, nil)
+			report := renderReport("repo", time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), []checkResult{tc.result}, nil, nil)
 			if !strings.HasSuffix(report, tc.wantPass) {
 				t.Fatalf("got report %q, want suffix %q", report, tc.wantPass)
 			}

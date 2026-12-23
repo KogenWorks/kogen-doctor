@@ -1,0 +1,90 @@
+{
+  "correct": {
+    "files": {
+      "README.md": {
+        "patch": "--- a/README.md\n+++ b/README.md\n@@ -10,4 +10,12 @@\n \n Doctor also requires `kogen-canon` on PATH. It obtains the repository's stack-specific rules, runs canon checks, and sends the rules and selected repository source files to the same model for a separate code review. The report includes check findings and model-reported rule violations with their locations; failures to obtain rules, run checks, or complete the model review are reported rather than treated as clean judgments. Confirm model findings before acting on them.\n \n+## Exit status\n+\n+- `0`: every check passed, `kogen-canon` reported nothing, and nothing that was supposed to run failed to run.\n+- `1`: at least one check failed, `kogen-canon` reported at least one finding, old module paths were found, a review failed or its role is unusable, or `kogen-canon` could not be run or ended with a failure. The line above `passed N of M` names each cause with its number.\n+- `2`: Doctor could not start, because of wrong arguments or an unreadable configuration.\n+\n+Findings reported by the model do not change the status, because they need confirmation. A repository for which `kogen-canon` has no rules gets no code review, and that is not a failure.\n+\n Run `make check` before finishing a change.\n"
+      },
+      "canon.go": {
+        "patch": "--- a/canon.go\n+++ b/canon.go\n@@ -15,8 +15,10 @@\n type canonReview struct {\n \tChecks       []string\n \tCheckProblem string\n+\tRulesFailed  bool\n+\tSkipped      string\n \tProblem      string\n-\tModelFailed  bool\n+\tRoleProblem  string\n \tViolations   []string\n }\n \n@@ -26,27 +28,30 @@\n \tvar review canonReview\n \trules, err := exec.Command(\"kogen-canon\", \"rules\", repo, \"--phase\", \"doctor\").CombinedOutput()\n \tif err != nil {\n+\t\treview.RulesFailed = true\n \t\treview.Problem = fmt.Sprintf(\"canon rules failed: %v: %s\", err, strings.TrimSpace(string(rules)))\n \t}\n-\tchecks, checkErr := exec.Command(\"kogen-canon\", \"check\", repo).CombinedOutput()\n-\tif checkErr != nil {\n-\t\tif exit, ok := checkErr.(*exec.ExitError); !ok || exit.ExitCode() != 1 {\n-\t\t\treview.CheckProblem = fmt.Sprintf(\"canon check failed: %v: %s\", checkErr, strings.TrimSpace(string(checks)))\n+\tvar stdout, stderr bytes.Buffer\n+\tcheck := exec.Command(\"kogen-canon\", \"check\", repo)\n+\tcheck.Stdout, check.Stderr = &stdout, &stderr\n+\tcheckErr := check.Run()\n+\tfor _, line := range strings.Split(stdout.String(), \"\\n\") {\n+\t\tline = strings.TrimSpace(line)\n+\t\tif line != \"\" && !canonSummary.MatchString(line) {\n+\t\t\treview.Checks = append(review.Checks, line)\n \t\t}\n \t}\n-\tif review.CheckProblem == \"\" {\n-\t\tfor _, line := range strings.Split(string(checks), \"\\n\") {\n-\t\t\tline = strings.TrimSpace(line)\n-\t\t\tif line != \"\" && !canonSummary.MatchString(line) {\n-\t\t\t\treview.Checks = append(review.Checks, line)\n-\t\t\t}\n+\tif checkErr != nil {\n+\t\tif exit, ok := checkErr.(*exec.ExitError); !ok || exit.ExitCode() != 1 || len(review.Checks) == 0 {\n+\t\t\treview.CheckProblem = fmt.Sprintf(\"canon check failed: %v: %s\", checkErr, strings.TrimSpace(stdout.String()+stderr.String()))\n+\t\t\treview.Checks = nil\n \t\t}\n \t}\n \tif review.Problem != \"\" {\n \t\treturn review\n \t}\n \tif strings.TrimSpace(string(rules)) == \"\" {\n-\t\treview.Problem = \"canon rules returned no rules\"\n+\t\treview.Skipped = \"there are no rules for this repository\"\n \t\treturn review\n \t}\n \tvar input strings.Builder\n@@ -59,7 +64,6 @@\n \t_, review.Violations, err = modelReview(ctx, repo, \"Review the repository source against the canon rules. Report each violation with its rule ID and source file and line. Do not report compliant code. Return an empty violations array if there are none.\", input.String())\n \tif err != nil {\n \t\treview.Problem = err.Error()\n-\t\treview.ModelFailed = true\n \t}\n \treturn review\n }\n@@ -96,6 +100,14 @@\n \t}\n \tif review.Problem != \"\" {\n \t\tfmt.Fprintf(b, \"Review failed; no judgment was made: %s\\n\\n\", review.Problem)\n+\t}\n+\tif review.Skipped != \"\" {\n+\t\tfmt.Fprintf(b, \"Code review not run: %s.\\n\\n\", review.Skipped)\n+\t}\n+\tif review.RoleProblem != \"\" {\n+\t\tfmt.Fprintf(b, \"Review role problem: %s\\n\\n\", review.RoleProblem)\n+\t}\n+\tif review.Problem != \"\" || review.Skipped != \"\" {\n \t\treturn\n \t}\n \tif len(review.Violations) == 0 {\n"
+      },
+      "checks.go": {
+        "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -74,7 +74,48 @@\n \t}\n \treturn result\n }\n-func renderReport(repo string, start time.Time, results []checkResult, review *principlesReview, canon ...canonReview) string {\n+\n+// statusCauses names every cause of exit status 1 with its number.\n+func statusCauses(results []checkResult, review principlesReview, canon canonReview, oldPaths int) []string {\n+\tfailedChecks, failedCommands, failedReviews, roleProblems := 0, 0, 0, 0\n+\tfor _, r := range results {\n+\t\tif r.ExitCode != 0 {\n+\t\t\tfailedChecks++\n+\t\t}\n+\t}\n+\tif canon.RulesFailed {\n+\t\tfailedCommands++\n+\t} else if canon.Problem != \"\" {\n+\t\tfailedReviews++\n+\t}\n+\tif canon.CheckProblem != \"\" {\n+\t\tfailedCommands++\n+\t}\n+\tif review.Problem != \"\" {\n+\t\tfailedReviews++\n+\t}\n+\tif canon.RoleProblem != \"\" {\n+\t\troleProblems++\n+\t}\n+\tvar causes []string\n+\tfor _, cause := range []struct {\n+\t\tname  string\n+\t\tcount int\n+\t}{\n+\t\t{\"failed checks\", failedChecks},\n+\t\t{\"kogen-canon findings\", len(canon.Checks)},\n+\t\t{\"failed kogen-canon commands\", failedCommands},\n+\t\t{\"failed reviews\", failedReviews},\n+\t\t{\"review role problems\", roleProblems},\n+\t\t{\"old module paths\", oldPaths},\n+\t} {\n+\t\tif cause.count > 0 {\n+\t\t\tcauses = append(causes, fmt.Sprintf(\"%s (%d)\", cause.name, cause.count))\n+\t\t}\n+\t}\n+\treturn causes\n+}\n+func renderReport(repo string, start time.Time, results []checkResult, causes []string, review *principlesReview, canon ...canonReview) string {\n \tvar b strings.Builder\n \tfmt.Fprintf(&b, \"# Checks for %s — %s\\n\\n\", repo, start.UTC().Format(time.RFC3339))\n \tpassed := 0\n@@ -107,6 +148,9 @@\n \tfor _, c := range canon {\n \t\trenderCanon(&b, c)\n \t}\n+\tif len(causes) > 0 {\n+\t\tfmt.Fprintf(&b, \"Exit status 1: %s\\n\", strings.Join(causes, \", \"))\n+\t}\n \tfmt.Fprintf(&b, \"passed %d of %d\\n\", passed, len(results))\n \treturn b.String()\n }\n@@ -186,17 +230,14 @@\n \tif in, ok := session.Err().(*sys.Interrupted); ok {\n \t\treturn fail(in.ExitCode(), in.Error())\n \t}\n-\troleProblem := false\n-\tif review.Skipped != \"\" && canon.Problem != \"\" {\n-\t\tif _, roleErr := reviewRole(repo); roleErr != nil {\n-\t\t\troleProblem = true\n-\t\t\tif canon.Problem != roleErr.Error() {\n-\t\t\t\tcanon.Problem += \"; \" + roleErr.Error()\n-\t\t\t}\n-\t\t}\n-\t}\n-\treport := renderReport(repo, start, results, &review, canon)\n+\tif review.Skipped != \"\" && (canon.Problem != \"\" || canon.Skipped != \"\") {\n+\t\tif _, roleErr := reviewRole(repo); roleErr != nil && canon.Problem != roleErr.Error() {\n+\t\t\tcanon.RoleProblem = roleErr.Error()\n+\t\t}\n+\t}\n \taudited, findings := inspectPaths(repo)\n+\tcauses := statusCauses(results, review, canon, len(findings))\n+\treport := renderReport(repo, start, results, causes, &review, canon)\n \tif audited {\n \t\treport += \"\\n\" + renderPaths(repo, findings)\n \t}\n@@ -208,7 +249,7 @@\n \tif err != nil {\n \t\treturn fail(1, err.Error())\n \t}\n-\tif len(findings) > 0 || review.ModelFailed || canon.ModelFailed || roleProblem {\n+\tif len(causes) > 0 {\n \t\treturn 1\n \t}\n \treturn 0\n"
+      },
+      "review.go": {
+        "patch": "--- a/review.go\n+++ b/review.go\n@@ -17,12 +17,11 @@\n Return an empty violations array if there are none.`\n \n type principlesReview struct {\n-\tSkipped     string\n-\tProblem     string\n-\tModelFailed bool\n-\tModel       string\n-\tFeatures    int\n-\tViolations  []string\n+\tSkipped    string\n+\tProblem    string\n+\tModel      string\n+\tFeatures   int\n+\tViolations []string\n }\n type featureFile struct {\n \tPath string\n@@ -91,7 +90,6 @@\n \treview.Model, review.Violations, err = modelReview(ctx, repo, reviewInstructions, input.String())\n \tif err != nil {\n \t\treview.Problem = err.Error()\n-\t\treview.ModelFailed = true\n \t}\n \treturn review\n }\n"
+      }
+    }
+  },
+  "wrong": [
+    {
+      "name": "a failing check does not count",
+      "scenario": "A failing check gives status 1 and later checks still run",
+      "step": "Then doctor-exit-status-reflects-findings: the exit status is 1",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -80,7 +80,7 @@\n \tfailedChecks, failedCommands, failedReviews, roleProblems := 0, 0, 0, 0\n \tfor _, r := range results {\n \t\tif r.ExitCode != 0 {\n-\t\t\tfailedChecks++\n+\t\t\tfailedChecks += 0\n \t\t}\n \t}\n \tif canon.RulesFailed {\n"
+        }
+      }
+    },
+    {
+      "name": "kogen-canon findings do not count",
+      "scenario": "One kogen-canon finding gives status 1",
+      "step": "Then doctor-exit-status-reflects-findings: the exit status is 1",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -103,7 +103,7 @@\n \t\tcount int\n \t}{\n \t\t{\"failed checks\", failedChecks},\n-\t\t{\"kogen-canon findings\", len(canon.Checks)},\n+\t\t{\"kogen-canon findings\", 0},\n \t\t{\"failed kogen-canon commands\", failedCommands},\n \t\t{\"failed reviews\", failedReviews},\n \t\t{\"review role problems\", roleProblems},\n"
+        }
+      }
+    },
+    {
+      "name": "a kogen-canon that cannot run does not count",
+      "scenario": "A missing kogen-canon gives status 1",
+      "step": "Then doctor-exit-status-reflects-findings: the exit status is 1",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -104,7 +104,7 @@\n \t}{\n \t\t{\"failed checks\", failedChecks},\n \t\t{\"kogen-canon findings\", len(canon.Checks)},\n-\t\t{\"failed kogen-canon commands\", failedCommands},\n+\t\t{\"failed kogen-canon commands\", failedCommands * 0},\n \t\t{\"failed reviews\", failedReviews},\n \t\t{\"review role problems\", roleProblems},\n \t\t{\"old module paths\", oldPaths},\n"
+        }
+      }
+    },
+    {
+      "name": "missing rules are a failed review",
+      "scenario": "A repository without kogen-canon rules is not a failure",
+      "step": "Then doctor-exit-status-reflects-findings: the exit status is 0",
+      "files": {
+        "canon.go": {
+          "patch": "--- a/canon.go\n+++ b/canon.go\n@@ -51,7 +51,7 @@\n \t\treturn review\n \t}\n \tif strings.TrimSpace(string(rules)) == \"\" {\n-\t\treview.Skipped = \"there are no rules for this repository\"\n+\t\treview.Problem = \"there are no rules for this repository\"\n \t\treturn review\n \t}\n \tvar input strings.Builder\n"
+        }
+      }
+    },
+    {
+      "name": "violations reported by the model count",
+      "scenario": "Violations reported by the model do not change the status",
+      "step": "Then doctor-exit-status-reflects-findings: the exit status is 0",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -103,7 +103,7 @@\n \t\tcount int\n \t}{\n \t\t{\"failed checks\", failedChecks},\n-\t\t{\"kogen-canon findings\", len(canon.Checks)},\n+\t\t{\"kogen-canon findings\", len(canon.Checks) + len(canon.Violations) + len(review.Violations)},\n \t\t{\"failed kogen-canon commands\", failedCommands},\n \t\t{\"failed reviews\", failedReviews},\n \t\t{\"review role problems\", roleProblems},\n"
+        }
+      }
+    },
+    {
+      "name": "standard error of kogen-canon check is read as findings",
+      "scenario": "What kogen-canon check writes to standard error is not a finding",
+      "step": "Then doctor-exit-status-reflects-findings: the exit status is 0",
+      "files": {
+        "canon.go": {
+          "patch": "--- a/canon.go\n+++ b/canon.go\n@@ -33,7 +33,7 @@\n \t}\n \tvar stdout, stderr bytes.Buffer\n \tcheck := exec.Command(\"kogen-canon\", \"check\", repo)\n-\tcheck.Stdout, check.Stderr = &stdout, &stderr\n+\tcheck.Stdout, check.Stderr = &stdout, &stdout\n \tcheckErr := check.Run()\n \tfor _, line := range strings.Split(stdout.String(), \"\\n\") {\n \t\tline = strings.TrimSpace(line)\n"
+        }
+      }
+    },
+    {
+      "name": "only the first cause is named",
+      "scenario": "Two causes at once are both named",
+      "step": "And doctor-exit-status-reflects-findings: the line above the passed line names 3 of \"finding\"",
+      "files": {
+        "checks.go": {
+          "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -149,7 +149,7 @@\n \t\trenderCanon(&b, c)\n \t}\n \tif len(causes) > 0 {\n-\t\tfmt.Fprintf(&b, \"Exit status 1: %s\\n\", strings.Join(causes, \", \"))\n+\t\tfmt.Fprintf(&b, \"Exit status 1: %s\\n\", causes[0])\n \t}\n \tfmt.Fprintf(&b, \"passed %d of %d\\n\", passed, len(results))\n \treturn b.String()\n"
+        }
+      }
+    }
+  ]
+}

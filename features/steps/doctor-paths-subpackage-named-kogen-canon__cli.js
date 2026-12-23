@@ -16,7 +16,7 @@ Given(`${prefix}: the Doctor binary is built`, { timeout: -1 }, function () {
   const build = spawnSync('go', ['build', '-o', target, '.'], { encoding: 'utf8' });
   if (build.error) throw build.error;
   assert.equal(build.status, 0, `go build: got ${build.status}, want 0\n${build.stdout}${build.stderr}`);
-  fs.writeFileSync(path.join(tools, 'kogen-canon'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(tools, 'kogen-canon'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   binary = target;
 });
 

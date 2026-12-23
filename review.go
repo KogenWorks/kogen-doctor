@@ -17,12 +17,11 @@ Write one line per violating scenario, in this form:
 Return an empty violations array if there are none.`
 
 type principlesReview struct {
-	Skipped     string
-	Problem     string
-	ModelFailed bool
-	Model       string
-	Features    int
-	Violations  []string
+	Skipped    string
+	Problem    string
+	Model      string
+	Features   int
+	Violations []string
 }
 type featureFile struct {
 	Path string
@@ -91,7 +90,6 @@ func reviewPrinciples(ctx context.Context, repo string, scope reviewScope) princ
 	review.Model, review.Violations, err = modelReview(ctx, repo, reviewInstructions, input.String())
 	if err != nil {
 		review.Problem = err.Error()
-		review.ModelFailed = true
 	}
 	return review
 }

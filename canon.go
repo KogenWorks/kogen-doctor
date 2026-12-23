@@ -15,9 +15,12 @@ import (
 type canonReview struct {
 	Checks       []string
 	CheckProblem string
+	Skipped      string
 	Problem      string
-	ModelFailed  bool
-	Violations   []string
+	// RulesFailed marks a Problem that is a failed kogen-canon command, not a failed review.
+	RulesFailed bool
+	RoleProblem string
+	Violations  []string
 }
 
 var canonSummary = regexp.MustCompile(`^[^\s\p{Z}\x{0085}\x0b]+:[\s\p{Z}\x{0085}\x0b]*[0-9]+$`)
@@ -27,26 +30,14 @@ func reviewCanon(ctx context.Context, repo string, scope reviewScope) canonRevie
 	rules, err := exec.Command("kogen-canon", "rules", repo, "--phase", "doctor").CombinedOutput()
 	if err != nil {
 		review.Problem = fmt.Sprintf("canon rules failed: %v: %s", err, strings.TrimSpace(string(rules)))
+		review.RulesFailed = true
 	}
-	checks, checkErr := exec.Command("kogen-canon", "check", repo).CombinedOutput()
-	if checkErr != nil {
-		if exit, ok := checkErr.(*exec.ExitError); !ok || exit.ExitCode() != 1 {
-			review.CheckProblem = fmt.Sprintf("canon check failed: %v: %s", checkErr, strings.TrimSpace(string(checks)))
-		}
-	}
-	if review.CheckProblem == "" {
-		for _, line := range strings.Split(string(checks), "\n") {
-			line = strings.TrimSpace(line)
-			if line != "" && !canonSummary.MatchString(line) {
-				review.Checks = append(review.Checks, line)
-			}
-		}
-	}
-	if review.Problem != "" {
+	review.Checks, review.CheckProblem = canonCheck(repo)
+	if review.RulesFailed {
 		return review
 	}
 	if strings.TrimSpace(string(rules)) == "" {
-		review.Problem = "canon rules returned no rules"
+		review.Skipped = "there are no rules for this repository"
 		return review
 	}
 	var input strings.Builder
@@ -59,9 +50,31 @@ func reviewCanon(ctx context.Context, repo string, scope reviewScope) canonRevie
 	_, review.Violations, err = modelReview(ctx, repo, "Review the repository source against the canon rules. Report each violation with its rule ID and source file and line. Do not report compliant code. Return an empty violations array if there are none.", input.String())
 	if err != nil {
 		review.Problem = err.Error()
-		review.ModelFailed = true
 	}
 	return review
+}
+
+// canonCheck returns the findings on standard output, or why the command failed.
+// Status 1 means there are findings, so without one it is a failure too.
+func canonCheck(repo string) ([]string, string) {
+	var stdout, stderr bytes.Buffer
+	cmd := exec.Command("kogen-canon", "check", repo)
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	var findings []string
+	for _, line := range strings.Split(stdout.String(), "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" && !canonSummary.MatchString(line) {
+			findings = append(findings, line)
+		}
+	}
+	if err != nil {
+		if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 || len(findings) == 0 {
+			printed := strings.TrimSpace(strings.TrimSpace(stdout.String()) + "\n" + strings.TrimSpace(stderr.String()))
+			return nil, fmt.Sprintf("canon check failed: %v: %s", err, printed)
+		}
+	}
+	return findings, ""
 }
 func writeCanonSources(input *strings.Builder, repo string, scope reviewScope) error {
 	return walkReviewFiles(repo, func(root, path string) error {
@@ -94,17 +107,23 @@ func renderCanon(b *strings.Builder, review canonReview) {
 	if len(review.Checks) > 0 {
 		b.WriteString("\n")
 	}
-	if review.Problem != "" {
+	switch {
+	case review.Skipped != "":
+		fmt.Fprintf(b, "Code review not run: %s.\n\n", review.Skipped)
+	case review.Problem != "":
 		fmt.Fprintf(b, "Review failed; no judgment was made: %s\n\n", review.Problem)
-		return
-	}
-	if len(review.Violations) == 0 {
-		b.WriteString("The model reported no canon violations.\n\n")
-	} else {
-		for _, finding := range review.Violations {
-			fmt.Fprintf(b, "- %s\n", finding)
+	default:
+		if len(review.Violations) == 0 {
+			b.WriteString("The model reported no canon violations.\n\n")
+		} else {
+			for _, finding := range review.Violations {
+				fmt.Fprintf(b, "- %s\n", finding)
+			}
+			b.WriteString("\n")
 		}
-		b.WriteString("\n")
+		b.WriteString("Model judgments can be wrong; confirm each before acting on it.\n\n")
 	}
-	b.WriteString("Model judgments can be wrong; confirm each before acting on it.\n\n")
+	if review.RoleProblem != "" {
+		fmt.Fprintf(b, "Review role problem: %s\n\n", review.RoleProblem)
+	}
 }

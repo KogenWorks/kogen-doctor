@@ -26,7 +26,7 @@ Feature: kogen-doctor checks adds Credo for Elixir repositories that use kogen_c
     And doctor-checks-credo: the scratch repository has a mix.exs that lists the dependency :kogen_credo
     And doctor-checks-credo: a mix stub first on PATH that prints "found 3 warnings" and exits 1
     When doctor-checks-credo: I run kogen-doctor checks on every scratch repository
-    Then doctor-checks-credo: the exit code is 0 for every run
+    Then doctor-checks-credo: the exit code is 1 for every run
     And doctor-checks-credo: the report has a section for the check "credo"
     And doctor-checks-credo: the section for "credo" shows the command "mix credo --strict --format oneline"
     And doctor-checks-credo: the section for "credo" shows exit code 1

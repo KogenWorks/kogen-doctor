@@ -12,7 +12,7 @@ Feature: kogen-doctor runs everything in one command
       | bad  | echo boom; exit 3 |
       | mark | touch <marker>    |
     When kogen-doctor-one-command: I run kogen-doctor with only the scratch repository directory
-    Then kogen-doctor-one-command: the exit code is 0
+    Then kogen-doctor-one-command: the exit code is 1
     And kogen-doctor-one-command: the report title names the repository and a UTC start time
     And kogen-doctor-one-command: the section for "ok" shows exit code 0
     And kogen-doctor-one-command: the section for "bad" shows exit code 3
@@ -43,7 +43,7 @@ Feature: kogen-doctor runs everything in one command
   Scenario: Existing checks
     Given kogen-doctor-one-command: the kogen-doctor binary is built
     When kogen-doctor-one-command: I run kogen-doctor with only the directory of this repository
-    Then kogen-doctor-one-command: the exit code is 0
+    Then kogen-doctor-one-command: the exit code is 1
     And kogen-doctor-one-command: the section for "format" shows exit code 0
     And kogen-doctor-one-command: the section for "compile" shows exit code 0
     And kogen-doctor-one-command: the section for "vet" shows exit code 0

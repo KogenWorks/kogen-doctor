@@ -9,8 +9,8 @@ Feature: Doctor reports an unusable review executor when canon returns no rules
     And doctor-report-invalid-executor-without-rules: a kogen-canon on the PATH that succeeds with no rules
     When doctor-report-invalid-executor-without-rules: I run doctor on the repository with only that source file in scope
     Then doctor-report-invalid-executor-without-rules: the run exits with code 1
-    And doctor-report-invalid-executor-without-rules: the Canon review section says no judgment was made and contains "review role requires executor: claude-code"
-    And doctor-report-invalid-executor-without-rules: the Canon review section says no judgment was made and contains "canon rules returned no rules"
+    And doctor-report-invalid-executor-without-rules: the Canon review section says the code review was not run and contains "review role requires executor: claude-code"
+    And doctor-report-invalid-executor-without-rules: the Canon review section says the code review was not run and contains "there are no rules for this repository"
     And doctor-report-invalid-executor-without-rules: the Room principles review section says "Not run: no Gherkin feature files."
     And doctor-report-invalid-executor-without-rules: the report says the check passed
 
@@ -19,15 +19,15 @@ Feature: Doctor reports an unusable review executor when canon returns no rules
     And doctor-report-invalid-executor-without-rules: a kogen-canon on the PATH that succeeds with no rules
     When doctor-report-invalid-executor-without-rules: I run doctor on the repository with only that source file in scope
     Then doctor-report-invalid-executor-without-rules: the run exits with code 1
-    And doctor-report-invalid-executor-without-rules: the Canon review section says no judgment was made and contains "missing review role"
-    And doctor-report-invalid-executor-without-rules: the Canon review section says no judgment was made and contains "canon rules returned no rules"
+    And doctor-report-invalid-executor-without-rules: the Canon review section says the code review was not run and contains "missing review role"
+    And doctor-report-invalid-executor-without-rules: the Canon review section says the code review was not run and contains "there are no rules for this repository"
     And doctor-report-invalid-executor-without-rules: the Room principles review section says "Not run: no Gherkin feature files."
 
-  Scenario: A Claude Code review role with empty rules passes with a visible no-judgment warning
+  Scenario: A Claude Code review role with empty rules passes and says the code review was not run
     Given doctor-report-invalid-executor-without-rules: a repository with a passing check, a README and a source file under selected, whose review role is served by Claude Code
     And doctor-report-invalid-executor-without-rules: a kogen-canon on the PATH that succeeds with no rules
     When doctor-report-invalid-executor-without-rules: I run doctor on the repository with only that source file in scope
     Then doctor-report-invalid-executor-without-rules: the run exits with code 0
-    And doctor-report-invalid-executor-without-rules: the Canon review section says no judgment was made and contains "canon rules returned no rules"
+    And doctor-report-invalid-executor-without-rules: the Canon review section says the code review was not run and contains "there are no rules for this repository"
     And doctor-report-invalid-executor-without-rules: the Room principles review section says "Not run: no Gherkin feature files."
     And doctor-report-invalid-executor-without-rules: the report says the check passed

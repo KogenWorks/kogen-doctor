@@ -9,7 +9,7 @@ Feature: kogen-doctor checks runs a repository's declared checks and writes a re
       | ok   | true              |
       | bad  | echo boom; exit 3 |
     When doctor-checks-report: I run kogen-doctor checks on the scratch repository
-    Then doctor-checks-report: the exit code is 0
+    Then doctor-checks-report: the exit code is 1
     And doctor-checks-report: the report title names the scratch repository and a UTC start time
     And doctor-checks-report: the report has a section for the check "ok"
     And doctor-checks-report: the section for "ok" shows the command "true"
@@ -29,7 +29,7 @@ Feature: kogen-doctor checks runs a repository's declared checks and writes a re
       | first | exit 1         |
       | mark  | touch <marker> |
     When doctor-checks-report: I run kogen-doctor checks on the scratch repository
-    Then doctor-checks-report: the exit code is 0
+    Then doctor-checks-report: the exit code is 1
     And doctor-checks-report: the marker file exists
     And doctor-checks-report: the last line of the report is "passed 1 of 2"
 
@@ -41,7 +41,7 @@ Feature: kogen-doctor checks runs a repository's declared checks and writes a re
       | bad  | echo boom; exit 3 |
     And doctor-checks-report: the scratch repository is a git repository with all its files committed
     When doctor-checks-report: I run kogen-doctor checks on the scratch repository with --out to a file outside it
-    Then doctor-checks-report: the exit code is 0
+    Then doctor-checks-report: the exit code is 1
     And doctor-checks-report: the report file exists outside the scratch repository
     And doctor-checks-report: the last line of the report is "passed 1 of 2"
     And doctor-checks-report: git status --porcelain in the scratch repository is empty

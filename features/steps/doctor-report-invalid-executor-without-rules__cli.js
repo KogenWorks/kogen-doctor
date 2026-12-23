@@ -71,9 +71,10 @@ Then(P + 'the run exits with code {int}', function (code) {
   assert.equal(this.result.status, code, `exit ${this.result.status}\n${this.result.stdout}\n${this.result.stderr}`);
 });
 
-Then(P + 'the Canon review section says no judgment was made and contains {string}', function (text) {
+Then(P + 'the Canon review section says the code review was not run and contains {string}', function (text) {
   const body = section(this, 'Canon review');
-  assert.ok(body.includes('Review failed; no judgment was made: '), `canon section does not say the review failed:\n${body}`);
+  assert.ok(/code review (was )?not run/i.test(body), `canon section does not say the code review was not run:\n${body}`);
+  assert.ok(!body.includes('Review failed'), `canon section says the review failed:\n${body}`);
   assert.ok(body.includes(text), `canon section does not contain ${text}:\n${body}`);
 });
 

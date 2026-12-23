@@ -4,12 +4,12 @@ A check-up of a repository that finds drift and problems its own checks miss. It
 
 Usage: `kogen-doctor <repo-dir> [<path>...] [--out <file>]`
 
-Runs every check and prints the report to standard output, or writes it to the file given with `--out <file>` or `--out=<file>`. Either spelling may appear anywhere after the repository directory, before, between or after the optional paths. Optional paths, relative to the repository or absolute paths inside it, select files and folders for both model reviews. Folders include files at every depth; without paths the reviews cover the whole repository. Checks and canon commands always cover the whole repository. The module-path report is for Kogen's own components: it appears only in a repository that has to do with them, and it covers the whole repository. The report shows CPU utilisation per check and flags low utilisation.
+Runs every check and prints the report to standard output, or writes it to the file given with `--out <file>` or `--out=<file>`. Either spelling may appear anywhere after the repository directory, before, between or after the optional paths. Optional paths, relative to the repository or absolute paths inside it, select files and folders for both model reviews. Folders include files at every depth; without paths the reviews cover the whole repository. Checks and canon commands always cover the whole repository. The report shows CPU utilisation per check and flags low utilisation.
 
 The exit status says what Doctor found:
 
 - `0`: every check passed, kogen-canon reported nothing, and nothing that was supposed to run failed to run.
-- `1`: a check failed, kogen-canon reported a finding or failed to run, an old module path was found, or a review failed or its review role is unusable.
+- `1`: a check failed, kogen-canon reported a finding or failed to run, or a review failed or its review role is unusable.
 - `2`: Doctor could not start: wrong arguments or unreadable configuration.
 
 With status 1 the line above `passed N of M` names each cause and its number. What a model reports does not change the status.

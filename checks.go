@@ -76,7 +76,7 @@ func runCheck(ctx context.Context, repo string, c check) checkResult {
 }
 
 // exitCauses lists why a run ends with status 1, as the report names them.
-func exitCauses(results []checkResult, review principlesReview, canon canonReview, oldPaths int) []string {
+func exitCauses(results []checkResult, review principlesReview, canon canonReview) []string {
 	failedChecks, failedCommands, failedReviews, roleProblems := 0, 0, 0, 0
 	for _, r := range results {
 		if r.ExitCode != 0 {
@@ -107,7 +107,6 @@ func exitCauses(results []checkResult, review principlesReview, canon canonRevie
 		{"failed kogen-canon commands", failedCommands},
 		{"failed reviews", failedReviews},
 		{"review role problems", roleProblems},
-		{"old module paths", oldPaths},
 	} {
 		if cause.count > 0 {
 			causes = append(causes, fmt.Sprintf("%s (%d)", cause.name, cause.count))
@@ -236,12 +235,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 			canon.RoleProblem = roleErr.Error()
 		}
 	}
-	audited, findings := inspectPaths(repo)
-	causes := exitCauses(results, review, canon, len(findings))
+	causes := exitCauses(results, review, canon)
 	report := renderReport(repo, start, results, &review, causes, canon)
-	if audited {
-		report += "\n" + renderPaths(repo, findings)
-	}
 	if hasOut {
 		err = os.WriteFile(out, []byte(report), 0644)
 	} else {

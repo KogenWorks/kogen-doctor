@@ -174,7 +174,7 @@ func TestInvalidPathSpelling(t *testing.T) {
 }
 func TestScopedRunKeepsWholeRepositoryChecks(t *testing.T) {
 	repo := project(t, "commands:\n  checks:\n    - name: mark\n      run: touch marker\n")
-	writeFiles(t, repo, map[string]string{"README.md": "## Principles\n", "selected/a.go": "package a", "outside.feature": "Feature: outside", "go.mod": "module github.com/old/kogen-loop\n"})
+	writeFiles(t, repo, map[string]string{"README.md": "## Principles\n", "selected/a.go": "package a", "outside.feature": "Feature: outside"})
 	bin := t.TempDir()
 	canon := "#!/bin/sh\nprintf '%s\n' \"$*\" >> \"$CANON_LOG\"\nif [ \"$1\" = rules ]; then echo rules; fi\n"
 	if err := os.WriteFile(filepath.Join(bin, "kogen-canon"), []byte(canon), 0700); err != nil {
@@ -192,7 +192,7 @@ func TestScopedRunKeepsWholeRepositoryChecks(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(repo, "marker")); err != nil {
 		t.Fatal(err)
 	}
-	if code != 1 || !strings.Contains(stdout.String(), "Not run: no Gherkin feature files") || !strings.Contains(stdout.String(), "github.com/old/kogen-loop") {
+	if code != 1 || !strings.Contains(stdout.String(), "Not run: no Gherkin feature files") {
 		t.Fatalf("code=%d stdout=%s stderr=%s", code, stdout.String(), stderr.String())
 	}
 }
@@ -221,12 +221,11 @@ func TestOutputWrittenAfterAllChecks(t *testing.T) {
 func TestExitCauses(t *testing.T) {
 	failed, passed := checkResult{ExitCode: 3}, checkResult{}
 	for _, tc := range []struct {
-		name     string
-		results  []checkResult
-		review   principlesReview
-		canon    canonReview
-		oldPaths int
-		want     []string
+		name    string
+		results []checkResult
+		review  principlesReview
+		canon   canonReview
+		want    []string
 	}{
 		{name: "clean", results: []checkResult{passed}},
 		{name: "model findings", review: principlesReview{Violations: []string{"a"}}, canon: canonReview{Violations: []string{"b"}}},
@@ -237,11 +236,9 @@ func TestExitCauses(t *testing.T) {
 		{name: "both commands failed", canon: canonReview{CheckProblem: "broken", Problem: "broken", RulesFailed: true}, want: []string{"failed kogen-canon commands (2)"}},
 		{name: "failed reviews", review: principlesReview{Problem: "refused"}, canon: canonReview{Problem: "refused"}, want: []string{"failed reviews (2)"}},
 		{name: "role problem", canon: canonReview{Skipped: "no rules", RoleProblem: "missing"}, want: []string{"review role problems (1)"}},
-		{name: "old module paths", oldPaths: 1, want: []string{"old module paths (1)"}},
-		{name: "two causes in order", results: []checkResult{failed}, oldPaths: 2, want: []string{"failed checks (1)", "old module paths (2)"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := exitCauses(tc.results, tc.review, tc.canon, tc.oldPaths); !reflect.DeepEqual(got, tc.want) {
+			if got := exitCauses(tc.results, tc.review, tc.canon); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("got %q, want %q", got, tc.want)
 			}
 		})

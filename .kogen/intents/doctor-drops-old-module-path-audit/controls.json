@@ -1,0 +1,67 @@
+{
+ "correct": {
+  "files": {
+   "checks.go": {
+    "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -78,3 +78,3 @@ func runCheck(ctx context.Context, repo string, c check) checkResult {\n // exitCauses lists why a run ends with status 1, as the report names them.\n-func exitCauses(results []checkResult, review principlesReview, canon canonReview, oldPaths int) []string {\n+func exitCauses(results []checkResult, review principlesReview, canon canonReview) []string {\n \tfailedChecks, failedCommands, failedReviews, roleProblems := 0, 0, 0, 0\n@@ -109,3 +109,2 @@ func exitCauses(results []checkResult, review principlesReview, canon canonRevie\n \t\t{\"review role problems\", roleProblems},\n-\t\t{\"old module paths\", oldPaths},\n \t} {\n@@ -238,8 +237,4 @@ func run(args []string, stdout, stderr io.Writer) int {\n \t}\n-\taudited, findings := inspectPaths(repo)\n-\tcauses := exitCauses(results, review, canon, len(findings))\n+\tcauses := exitCauses(results, review, canon)\n \treport := renderReport(repo, start, results, &review, causes, canon)\n-\tif audited {\n-\t\treport += \"\\n\" + renderPaths(repo, findings)\n-\t}\n \tif hasOut {\n"
+   },
+   "checks_test.go": {
+    "patch": "--- a/checks_test.go\n+++ b/checks_test.go\n@@ -176,3 +176,3 @@ func TestScopedRunKeepsWholeRepositoryChecks(t *testing.T) {\n \trepo := project(t, \"commands:\\n  checks:\\n    - name: mark\\n      run: touch marker\\n\")\n-\twriteFiles(t, repo, map[string]string{\"README.md\": \"## Principles\\n\", \"selected/a.go\": \"package a\", \"outside.feature\": \"Feature: outside\", \"go.mod\": \"module github.com/old/kogen-loop\\n\"})\n+\twriteFiles(t, repo, map[string]string{\"README.md\": \"## Principles\\n\", \"selected/a.go\": \"package a\", \"outside.feature\": \"Feature: outside\"})\n \tbin := t.TempDir()\n@@ -194,3 +194,3 @@ func TestScopedRunKeepsWholeRepositoryChecks(t *testing.T) {\n \t}\n-\tif code != 1 || !strings.Contains(stdout.String(), \"Not run: no Gherkin feature files\") || !strings.Contains(stdout.String(), \"github.com/old/kogen-loop\") {\n+\tif code != 1 || !strings.Contains(stdout.String(), \"Not run: no Gherkin feature files\") {\n \t\tt.Fatalf(\"code=%d stdout=%s stderr=%s\", code, stdout.String(), stderr.String())\n@@ -223,8 +223,7 @@ func TestExitCauses(t *testing.T) {\n \tfor _, tc := range []struct {\n-\t\tname     string\n-\t\tresults  []checkResult\n-\t\treview   principlesReview\n-\t\tcanon    canonReview\n-\t\toldPaths int\n-\t\twant     []string\n+\t\tname    string\n+\t\tresults []checkResult\n+\t\treview  principlesReview\n+\t\tcanon   canonReview\n+\t\twant    []string\n \t}{\n@@ -239,7 +238,5 @@ func TestExitCauses(t *testing.T) {\n \t\t{name: \"role problem\", canon: canonReview{Skipped: \"no rules\", RoleProblem: \"missing\"}, want: []string{\"review role problems (1)\"}},\n-\t\t{name: \"old module paths\", oldPaths: 1, want: []string{\"old module paths (1)\"}},\n-\t\t{name: \"two causes in order\", results: []checkResult{failed}, oldPaths: 2, want: []string{\"failed checks (1)\", \"old module paths (2)\"}},\n \t} {\n \t\tt.Run(tc.name, func(t *testing.T) {\n-\t\t\tif got := exitCauses(tc.results, tc.review, tc.canon, tc.oldPaths); !reflect.DeepEqual(got, tc.want) {\n+\t\t\tif got := exitCauses(tc.results, tc.review, tc.canon); !reflect.DeepEqual(got, tc.want) {\n \t\t\t\tt.Errorf(\"got %q, want %q\", got, tc.want)\n"
+   },
+   "README.md": {
+    "patch": "--- a/README.md\n+++ b/README.md\n@@ -6,3 +6,3 @@ Usage: `kogen-doctor <repo-dir> [<path>...] [--out <file>]`\n \n-Runs every check and prints the report to standard output, or writes it to the file given with `--out <file>` or `--out=<file>`. Either spelling may appear anywhere after the repository directory, before, between or after the optional paths. Optional paths, relative to the repository or absolute paths inside it, select files and folders for both model reviews. Folders include files at every depth; without paths the reviews cover the whole repository. Checks and canon commands always cover the whole repository. The module-path report is for Kogen's own components: it appears only in a repository that has to do with them, and it covers the whole repository. The report shows CPU utilisation per check and flags low utilisation.\n+Runs every check and prints the report to standard output, or writes it to the file given with `--out <file>` or `--out=<file>`. Either spelling may appear anywhere after the repository directory, before, between or after the optional paths. Optional paths, relative to the repository or absolute paths inside it, select files and folders for both model reviews. Folders include files at every depth; without paths the reviews cover the whole repository. Checks and canon commands always cover the whole repository. The report shows CPU utilisation per check and flags low utilisation.\n \n@@ -11,3 +11,3 @@ The exit status says what Doctor found:\n - `0`: every check passed, kogen-canon reported nothing, and nothing that was supposed to run failed to run.\n-- `1`: a check failed, kogen-canon reported a finding or failed to run, an old module path was found, or a review failed or its review role is unusable.\n+- `1`: a check failed, kogen-canon reported a finding or failed to run, or a review failed or its review role is unusable.\n - `2`: Doctor could not start: wrong arguments or unreadable configuration.\n"
+   }
+  }
+ },
+ "wrong": [
+  {
+   "name": "an old module path still gives status 1",
+   "scenario": "An old module path changes neither the exit status nor the report",
+   "step": "Then doctor-drops-old-module-path-audit: the exit status is 0",
+   "files": {
+    "checks.go": {
+     "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -238,2 +238,5 @@ func run(args []string, stdout, stderr io.Writer) int {\n \tcauses := exitCauses(results, review, canon)\n+\tif _, findings := inspectPaths(repo); len(findings) > 0 {\n+\t\tcauses = append(causes, fmt.Sprintf(\"old module paths (%d)\", len(findings)))\n+\t}\n \treport := renderReport(repo, start, results, &review, causes, canon)\n"
+    }
+   }
+  },
+  {
+   "name": "the report still lists old module paths",
+   "scenario": "An old module path changes neither the exit status nor the report",
+   "step": "And doctor-drops-old-module-path-audit: the report does not contain \"github.com/old/kogen-loop\"",
+   "files": {
+    "checks.go": {
+     "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -239,2 +239,5 @@ func run(args []string, stdout, stderr io.Writer) int {\n \treport := renderReport(repo, start, results, &review, causes, canon)\n+\tif audited, findings := inspectPaths(repo); audited {\n+\t\treport += \"\\n\" + renderPaths(repo, findings)\n+\t}\n \tif hasOut {\n"
+    }
+   }
+  },
+  {
+   "name": "the report keeps an empty section on Go module paths",
+   "scenario": "An old module path changes neither the exit status nor the report",
+   "step": "And doctor-drops-old-module-path-audit: the report has exactly these sections in this order:",
+   "files": {
+    "checks.go": {
+     "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -239,2 +239,5 @@ func run(args []string, stdout, stderr io.Writer) int {\n \treport := renderReport(repo, start, results, &review, causes, canon)\n+\tif audited, _ := inspectPaths(repo); audited {\n+\t\treport += \"\\n\" + renderPaths(repo, nil)\n+\t}\n \tif hasOut {\n"
+    }
+   }
+  },
+  {
+   "name": "a failing check no longer counts",
+   "scenario": "A failing check is the only cause named beside an old module path",
+   "step": "Then doctor-drops-old-module-path-audit: the exit status is 1",
+   "files": {
+    "checks.go": {
+     "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -82,3 +82,3 @@ func exitCauses(results []checkResult, review principlesReview, canon canonRevie\n \t\tif r.ExitCode != 0 {\n-\t\t\tfailedChecks++\n+\t\t\tfailedChecks += 0\n \t\t}\n"
+    }
+   }
+  },
+  {
+   "name": "the line that names the causes is gone",
+   "scenario": "A failing check is the only cause named beside an old module path",
+   "step": "And doctor-drops-old-module-path-audit: the line above the last line of the report is \"Exit status 1: failed checks (1)\"",
+   "files": {
+    "checks.go": {
+     "patch": "--- a/checks.go\n+++ b/checks.go\n@@ -149,5 +149,2 @@ func renderReport(repo string, start time.Time, results []checkResult, review *p\n \t}\n-\tif len(causes) > 0 {\n-\t\tfmt.Fprintf(&b, \"Exit status 1: %s\\n\", strings.Join(causes, \", \"))\n-\t}\n \tfmt.Fprintf(&b, \"passed %d of %d\\n\", passed, len(results))\n"
+    }
+   }
+  }
+ ]
+}

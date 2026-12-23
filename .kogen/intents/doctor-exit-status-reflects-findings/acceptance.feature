@@ -90,16 +90,6 @@ Feature: Doctor's exit status reflects what it found
     Then doctor-exit-status-reflects-findings: the exit status is 1
     And doctor-exit-status-reflects-findings: the line above the passed line names 2 of "review"
 
-  Scenario: Old module paths are named with their number
-    Given doctor-exit-status-reflects-findings: the repository declares these checks:
-      | name       | run  |
-      | unit-tests | true |
-    And doctor-exit-status-reflects-findings: kogen-canon has a rule and its check exits 0 without a finding
-    And doctor-exit-status-reflects-findings: the repository go.mod declares the module "github.com/old/kogen-loop"
-    When doctor-exit-status-reflects-findings: I run Doctor on the repository
-    Then doctor-exit-status-reflects-findings: the exit status is 1
-    And doctor-exit-status-reflects-findings: the line above the passed line names 1 of "module path"
-
   Scenario: A repository without kogen-canon rules is not a failure
     Given doctor-exit-status-reflects-findings: the repository declares these checks:
       | name       | run  |
@@ -158,7 +148,7 @@ Feature: Doctor's exit status reflects what it found
   Scenario: The README lists the three statuses
     When doctor-exit-status-reflects-findings: I read README.md of this repository
     Then doctor-exit-status-reflects-findings: README.md has a line for each status with its meaning:
-      | status | words                                                   |
-      | 0      | every check passed, kogen-canon                         |
-      | 1      | check failed, kogen-canon, finding, module path, review |
-      | 2      | could not start, arguments, configuration               |
+      | status | words                                      |
+      | 0      | every check passed, kogen-canon            |
+      | 1      | check failed, kogen-canon, finding, review |
+      | 2      | could not start, arguments, configuration  |

@@ -1,0 +1,25 @@
+{
+  "deferred": "The full living specification adds 9 files under spec/ (exceeding the 8-file control overlay limit) and wires .kogen/project.yaml through protected-changes.json.",
+  "correct": {
+    "files": {
+      "spec/README.md": "# kogen-doctor Living Specification\n\nRun `sh spec/check.sh` to vet and execute the living specification offline.\n\nNo Quint model is included because `kogen-doctor` is a one-shot read-and-report CLI with no persisted state or concurrent protocol.\n",
+      "spec/prose/01-cli-and-scope.md": "# CLI and Scope\n\n- CLI-1: CLI argument validation and --out forms.\n- CLI-2: Invalid repository and path validation.\n- CLI-3: Exit codes 0, 1, and 2.\n- CLI-4: Recursive scoping and exclusions.\n- CLI-5: 300,000-byte part packing and Not reviewed.\n",
+      "spec/prose/02-review-and-report.md": "# Review and Report\n\n- REV-1: Review rules F1 through F4 and report structure.\n- REV-2: Supported routes and local override.\n- REV-3: Single diagnostic on missing or invalid review role.\n- REV-4: Strict violations JSON validation.\n- REV-5: Non-retried per-part failure isolation.\n",
+      "spec/features/01-cli-and-scope.feature": "Feature: CLI and scope\n  @CLI-1 @CLI-2 @CLI-3 @CLI-4 @CLI-5\n  Scenario: Invalid arguments exit 2\n    Given a kogen-doctor binary\n    Then invalid arguments exit 2\n",
+      "spec/features/02-review-and-report.feature": "Feature: Review and report\n  @REV-1 @REV-2 @REV-3 @REV-4 @REV-5\n  Scenario: Review contract placeholder\n    Given a kogen-doctor binary\n    Then invalid arguments exit 2\n",
+      "spec/stubs/stub.sh": {
+        "patch": "diff --git a/spec/stubs/stub.sh b/spec/stubs/stub.sh\nnew file mode 100755\n--- /dev/null\n+++ b/spec/stubs/stub.sh\n@@ -0,0 +1,2 @@\n+#!/bin/sh\n+exit 0\n"
+      },
+      "spec/check.sh": {
+        "patch": "diff --git a/spec/check.sh b/spec/check.sh\nnew file mode 100755\n--- /dev/null\n+++ b/spec/check.sh\n@@ -0,0 +1,18 @@\n+#!/bin/sh\n+set -eu\n+root=$(CDPATH= cd -- \"$(dirname -- \"$0\")/..\" && pwd)\n+key=$(printf '%s' \"$root\" | cksum | awk '{print $1 \"-\" $2}')\n+tmp=\"${TMPDIR:-}\"\n+if [ -z \"$tmp\" ]; then\n+\ttmp=$(go env GOTMPDIR)\n+fi\n+if [ -z \"$tmp\" ]; then\n+\ttmp=$(mktemp -d)\n+\ttrap 'rm -rf \"$tmp\"' EXIT\n+fi\n+base=\"$tmp/kogen-doctor-spec-$key\"\n+mkdir -p \"$base\"\n+go vet -tags spec ./spec\n+go build -trimpath -buildvcs=false -o \"$base/kogen-doctor\" .\n+go test -tags spec -trimpath -buildvcs=false -c -o \"$base/spec.test\" ./spec\n+KOGEN_DOCTOR_BIN=\"$base/kogen-doctor\" \"$base/spec.test\" -test.v\n"
+      },
+      "spec/spec_test.go": "//go:build spec\n\npackage spec_test\n\nimport (\n\t\"os\"\n\t\"os/exec\"\n\t\"testing\"\n)\n\nfunc TestLivingSpecControl(t *testing.T) {\n\tbin := os.Getenv(\"KOGEN_DOCTOR_BIN\")\n\tif bin == \"\" {\n\t\tt.Fatal(\"missing KOGEN_DOCTOR_BIN\")\n\t}\n\tcmd := exec.Command(bin)\n\terr := cmd.Run()\n\texitErr, ok := err.(*exec.ExitError)\n\tif !ok || exitErr.ExitCode() != 2 {\n\t\tt.Fatalf(\"got err=%v, want exit 2\", err)\n\t}\n}\n"
+    }
+  },
+  "unproven": [
+    {
+      "scenario": "Project configuration registers the spec check after go-test",
+      "needs": ".kogen/project.yaml"
+    }
+  ]
+}

@@ -3,17 +3,21 @@ set -eu
 
 route=$(basename "$0")
 
-if [ "${1:-}" = "--version" ]; then
-  if [ "$route" = "claude" ]; then
-    printf '%s (Claude Code)\n' "${SPEC_CLAUDE_VERSION:-2.1.318}"
-  else
-    printf 'agy stub 1.0\n'
+if [ "$route" = "claude" ] && [ "${1:-}" = "auth" ]; then
+  if [ "${SPEC_CLAUDE_SIGNED_IN:-1}" = "0" ]; then
+    printf '%s\n' '{"loggedIn":false}'
+    exit 1
   fi
+  provider="${SPEC_CLAUDE_PROVIDER:-firstParty}"
+  method="${SPEC_CLAUDE_AUTH_METHOD:-claude.ai}"
+  printf '{"loggedIn":true,"authMethod":"%s","apiProvider":"%s"}\n' "$method" "$provider"
   exit 0
 fi
 
-if [ "$route" = "claude" ] && [ "${1:-}" = "auth" ]; then
-  printf '%s\n' '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"max"}'
+if [ "$route" = "agy" ] && [ "${1:-}" = "login" ]; then
+  if [ "${SPEC_AGY_SIGNED_IN:-1}" = "0" ]; then
+    exit 1
+  fi
   exit 0
 fi
 
@@ -37,16 +41,10 @@ else
   cat > /dev/null
 fi
 
-sid="stub-session"
-prev=""
-for arg in "$@"; do
-  if [ "$prev" = "--session-id" ] || [ "$prev" = "--resume" ]; then
-    sid="$arg"
-  fi
-  prev="$arg"
-done
-
 mode="${SPEC_MODE:-empty}"
+if [ "${SPEC_FAIL_FIRST:-0}" = "1" ] && [ "$n" -eq 1 ]; then
+  mode="refused"
+fi
 
 findings_json="${SPEC_FINDINGS:-[\"F1: a.go:1 - fixture finding\"]}"
 structured=""
@@ -66,6 +64,9 @@ case "$mode" in
   non_string)
     structured='{"violations":[123]}'
     ;;
+  trailing_json)
+    structured='{"violations":[]}{}'
+    ;;
   no_submission|refused)
     structured=""
     ;;
@@ -76,14 +77,13 @@ case "$mode" in
 esac
 
 if [ "$route" = "claude" ]; then
-  cwd_json=$(pwd | sed 's/\\/\\\\/g; s/"/\\"/g')
-  printf '{"type":"system","subtype":"init","cwd":"%s","session_id":"%s","apiKeySource":"none","permissionMode":"acceptEdits","mcp_servers":[]}\n' "$cwd_json" "$sid"
+  usage="${SPEC_MODEL_USAGE:-{\"stub-sonnet\":{}}}"
   if [ "$mode" = "refused" ]; then
-    printf '{"type":"result","subtype":"error_during_execution","is_error":true,"session_id":"%s","result":"done","terminal_reason":"completed","stop_reason":"end_turn","errors":["stub refused"]}\n' "$sid"
+    printf '{"type":"result","subtype":"error_during_execution","is_error":true,"result":"done","errors":["stub refused"],"modelUsage":%s}\n' "$usage"
   elif [ -n "$structured" ]; then
-    printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%s","result":"done","terminal_reason":"completed","stop_reason":"end_turn","structured_output":%s}\n' "$sid" "$structured"
+    printf '{"type":"result","subtype":"success","is_error":false,"result":"done","modelUsage":%s,"structured_output":%s}\n' "$usage" "$structured"
   else
-    printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%s","result":"done","terminal_reason":"completed","stop_reason":"end_turn"}\n' "$sid"
+    printf '{"type":"result","subtype":"success","is_error":false,"result":"done","modelUsage":%s}\n' "$usage"
   fi
   exit 0
 fi

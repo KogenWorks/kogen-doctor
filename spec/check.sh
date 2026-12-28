@@ -21,14 +21,6 @@ mkdir -p "$out_dir"
   go test -c -tags spec -trimpath -buildvcs=false -o "$out_dir/spec.test" ./spec
 )
 
-exec_dir=$(cd "$repo_root" && go list -m -f '{{.Dir}}' github.com/KogenAI/kogen-executor)
-claude_version=$(sed -n 's/^const Version = "\([^"]*\)"/\1/p' "$exec_dir/executor/claudecode/runtime.go")
-if [ -z "$claude_version" ]; then
-  printf 'failed to determine claude-code executor version\n' >&2
-  exit 1
-fi
-
 SPEC_DOCTOR_BIN="$out_dir/kogen-doctor" \
-SPEC_CLAUDE_VERSION="$claude_version" \
 SPEC_ROOT="$repo_root" \
 "$out_dir/spec.test" -test.v

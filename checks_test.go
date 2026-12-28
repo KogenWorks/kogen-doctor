@@ -29,7 +29,8 @@ func TestOutputFlagForms(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := t.TempDir()
 			source := strings.Repeat("a", 200000)
-			writeFiles(t, repo, map[string]string{"a.go": source, "b.go": source, ".kogen/models.yaml": "invalid: ["})
+			writeFiles(t, repo, map[string]string{"a.go": source, "b.go": source})
+			t.Setenv("PATH", t.TempDir())
 			out := filepath.Join(t.TempDir(), "report")
 			args := []string{repo}
 			if tc.equals {
@@ -102,9 +103,8 @@ func TestInvalidRepository(t *testing.T) {
 	}
 }
 func TestOutputWriteFailure(t *testing.T) {
-	// The role is private, so there is no source and only writing can fail.
 	repo := t.TempDir()
-	writeFiles(t, repo, map[string]string{".kogen/local/models.yaml": "models:\n  review: {executor: claude-code, model: claude-haiku-5-5, effort: low}\n"})
+	t.Setenv("PATH", t.TempDir())
 	var stdout, stderr bytes.Buffer
 	code := run([]string{repo, "--out", filepath.Join(repo, "absent", "report.md")}, &stdout, &stderr)
 	if code != 1 || strings.Count(stderr.String(), "\n") != 1 || !strings.Contains(stderr.String(), "report.md") {

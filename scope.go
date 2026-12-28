@@ -90,7 +90,7 @@ func walkReviewFiles(repo string, visit func(root, path string) error) error {
 		if err != nil {
 			return err
 		}
-		if path != root && (entry.Name() == ".git" || path == filepath.Join(root, ".kogen", "local") || ignored[path]) {
+		if path != root && (entry.Name() == ".git" || path == filepath.Join(root, ".kogen") || ignored[path]) {
 			if entry.IsDir() {
 				return filepath.SkipDir
 			}

@@ -1,12 +1,63 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
-	"github.com/KogenAI/kogen-loop/sys"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
+	"sync"
+	"syscall"
 )
+
+type interruptedError struct {
+	sig syscall.Signal
+}
+
+func (e *interruptedError) Error() string {
+	return "interrupted: " + e.sig.String()
+}
+
+func (e *interruptedError) exitCode() int {
+	return 128 + int(e.sig)
+}
+
+func watchSignals(parent context.Context) (context.Context, func(), func() error) {
+	ctx, cancel := context.WithCancel(parent)
+	ch := make(chan os.Signal, 1)
+	signal.Notify(ch, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	var mu sync.Mutex
+	var cause error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		select {
+		case sig := <-ch:
+			s, ok := sig.(syscall.Signal)
+			if !ok {
+				s = syscall.SIGINT
+			}
+			mu.Lock()
+			cause = &interruptedError{sig: s}
+			mu.Unlock()
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	stop := func() {
+		signal.Stop(ch)
+		cancel()
+		<-done
+	}
+	interrupted := func() error {
+		mu.Lock()
+		defer mu.Unlock()
+		return cause
+	}
+	return ctx, stop, interrupted
+}
 
 func run(args []string, stdout, stderr io.Writer) int {
 	fail := func(code int, message string) int {
@@ -58,12 +109,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, strings.ReplaceAll(err.Error(), "\n", `\n`))
 		return 2
 	}
-	session := sys.New()
-	stop := session.WatchSignals()
-	report, complete := reviewSource(session.Context(), repo, scope)
+	ctx, stop, interrupted := watchSignals(context.Background())
+	report, complete := reviewSource(ctx, repo, scope)
 	stop()
-	if in, ok := session.Err().(*sys.Interrupted); ok {
-		return fail(in.ExitCode(), in.Error())
+	var in *interruptedError
+	if errors.As(interrupted(), &in) {
+		return fail(in.exitCode(), in.Error())
 	}
 	if hasOut {
 		err = os.WriteFile(out, []byte(report), 0644)

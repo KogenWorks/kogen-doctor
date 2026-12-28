@@ -15,7 +15,7 @@ Usage is `kogen-doctor <repo-dir> [<path>...] [--out <file>]`.
 - A non-existent `<repo-dir>` or a `<repo-dir>` that is not a directory exits `2`.
 - Any optional path that is missing, empty, or resolves outside `<repo-dir>` (including an existing file or directory reached via `..` or symlink) exits `2`, writes nothing to standard output, and writes no `--out` file.
 - Exit `0`: every part was reviewed (including when findings are reported or oversized files are listed under `## Not reviewed`, and when zero files are selected).
-- Exit `1`: a review part failed, the review role is missing or unusable, files cannot be listed or read, or `--out` cannot be written.
+- Exit `1`: a review part failed, no signed-in model was found, files cannot be listed or read, or `--out` cannot be written.
 - Exit `2`: invalid arguments or invalid path selection.
 
 ## CLI-3: Recursive scoping and symlinked root parity
@@ -27,8 +27,8 @@ Usage is `kogen-doctor <repo-dir> [<path>...] [--out <file>]`.
 
 ## CLI-4: File exclusions
 
-- In a Git repository, `kogen-doctor` excludes `*.md`, `*.feature`, binary files (invalid UTF-8 or containing a NUL byte), `.git`, `.kogen/local`, and files ignored by Git.
-- In a non-Git checkout, `kogen-doctor` excludes `*.md`, `*.feature`, binary files, and `.kogen/local`.
+- In a Git repository, `kogen-doctor` excludes `*.md`, `*.feature`, binary files (invalid UTF-8 or containing a NUL byte), `.git`, `.kogen`, and files ignored by Git.
+- In a non-Git checkout, `kogen-doctor` excludes `*.md`, `*.feature`, binary files, and `.kogen`.
 - Only the included regular text files are sent to the model.
 
 ## CLI-5: Part packing, oversized files, and empty selections

@@ -2,37 +2,31 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
-
-	"github.com/KogenAI/kogen-executor/executor/claudecode"
 )
 
 func TestModelReviewCancellation(t *testing.T) {
-	repo := t.TempDir()
-	writeFiles(t, repo, map[string]string{".kogen/models.yaml": "models:\n  review: {executor: claude-code, model: claude-haiku-5-5, effort: low}\n"})
 	home := t.TempDir()
 	tmp := t.TempDir()
+	bin := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("TMPDIR", tmp)
-	t.Setenv("KOGEN_CLAUDE_CODE_URL", "http://127.0.0.1:9")
-	bin := filepath.Join(home, ".kogen", "claude-code", claudecode.Version, "claude")
-	if err := os.MkdirAll(filepath.Dir(bin), 0700); err != nil {
-		t.Fatal(err)
-	}
+	t.Setenv("PATH", bin+":/usr/bin:/bin")
 	started := filepath.Join(home, "started")
-	script := fmt.Sprintf("#!/bin/sh\nif [ \"$1\" = --version ]; then echo '%s (Claude Code)'; exit; fi\nif [ \"$1\" = auth ]; then echo '{\"loggedIn\":true,\"authMethod\":\"claude.ai\",\"apiProvider\":\"firstParty\",\"subscriptionType\":\"max\"}'; exit; fi\ncat >/dev/null\ntouch '%s'\nexec tail -f /dev/null\n", claudecode.Version, started)
-	if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
-		t.Fatal(err)
-	}
+	script := "#!/bin/sh\n" +
+		`if [ "$1" = auth ]; then printf '%s\n' '{"loggedIn":true,"apiProvider":"firstParty","authMethod":"claude.ai"}'; exit 0; fi` + "\n" +
+		`cat >/dev/null` + "\n" +
+		`touch '` + started + `'` + "\n" +
+		`exec tail -f /dev/null` + "\n"
+	path := writeFakeBin(t, bin, "claude", script)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, _, err := modelReview(ctx, repo, "instructions", "input")
+		_, err := reviewPart(ctx, reviewHarness{name: harnessClaudeCode, path: path, model: claudeModel}, "instructions", "input")
 		done <- err
 	}()
 	deadline := time.NewTimer(25 * time.Second)

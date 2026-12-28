@@ -72,8 +72,11 @@ func TestIgnoreLookupFailureClosesReviews(t *testing.T) {
 	repo := t.TempDir()
 	writeFiles(t, repo, map[string]string{".git/placeholder": "", "a.go": "package a", ".kogen/local/models.yaml": "models:\n  review: {executor: claude-code, model: claude-haiku-5-5, effort: low}\n"})
 	bin := t.TempDir()
-	writeFiles(t, bin, map[string]string{"git": "#!/bin/sh\nexit 2\n"})
+	writeFiles(t, bin, map[string]string{"git": "#!/bin/sh\nexit 2\n", "agy": "#!/bin/sh\nexit 0\n"})
 	if err := os.Chmod(filepath.Join(bin, "git"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(bin, "agy"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)

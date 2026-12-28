@@ -1,212 +1,289 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	coordinator "github.com/KogenAI/kogen-coordinator/project"
-	"github.com/KogenAI/kogen-executor/executor"
-	"github.com/KogenAI/kogen-executor/executor/antigravity"
-	"github.com/KogenAI/kogen-executor/executor/claudecode"
-	"github.com/KogenAI/kogen-loop/loop"
-	"github.com/KogenAI/kogen-loop/provider"
-	"github.com/KogenAI/kogen-loop/sys"
-	"github.com/KogenAI/kogen-loop/tools"
-	"gopkg.in/yaml.v3"
 	"io"
 	"os"
-	"path/filepath"
+	"os/exec"
 	"strings"
+	"syscall"
+	"time"
 )
 
-func reviewRole(repo string) (coordinator.Role, error) {
-	found := false
-	var team []byte
-	for _, name := range []string{".kogen/models.yaml", ".kogen/local/models.yaml"} {
-		data, err := os.ReadFile(filepath.Join(repo, name))
-		if os.IsNotExist(err) {
+const (
+	harnessClaudeCode   = "claude-code"
+	harnessAntigravity  = "antigravity"
+	claudeModel         = "sonnet"
+	claudeEffort        = "high"
+	antigravityModel    = "gemini-4-neon"
+	antigravityEffort   = "high"
+	antigravitySentence = "Do not use tools and do not wait for plan approval. Answer with the structured output."
+	reviewSchema        = `{"type":"object","properties":{"violations":{"type":"array","items":{"type":"string"}}},"required":["violations"],"additionalProperties":false}`
+	noHarnessMessage    = "no signed-in model found: sign in to Claude Code (claude) or Antigravity (agy)"
+)
+
+type reviewHarness struct {
+	name  string
+	path  string
+	model string
+}
+
+type partOutcome struct {
+	violations []string
+	models     []string
+}
+
+func isClaudeBlockedEnv(key string) bool {
+	switch key {
+	case "ANTHROPIC_API_KEY",
+		"ANTHROPIC_AUTH_TOKEN",
+		"ANTHROPIC_BASE_URL",
+		"ANTHROPIC_PROFILE",
+		"ANTHROPIC_MODEL",
+		"CLAUDE_CODE_USE_BEDROCK",
+		"CLAUDE_CODE_USE_VERTEX",
+		"CLAUDE_CODE_USE_FOUNDRY",
+		"CLAUDE_CODE_EFFORT_LEVEL",
+		"CLAUDECODE",
+		"CLAUDE_CODE_SESSION_ID",
+		"CLAUDE_CODE_CHILD_SESSION",
+		"CLAUDE_CODE_ENTRYPOINT":
+		return true
+	}
+	return false
+}
+
+func claudeEnv() []string {
+	src := os.Environ()
+	out := make([]string, 0, len(src))
+	for _, entry := range src {
+		key, _, _ := strings.Cut(entry, "=")
+		if isClaudeBlockedEnv(key) {
 			continue
 		}
-		if err != nil {
-			return coordinator.Role{}, err
-		}
-		if name == ".kogen/models.yaml" {
-			team = data
-		}
-		var doc struct {
-			Models map[string]yaml.Node `yaml:"models"`
-		}
-		if err := yaml.Unmarshal(data, &doc); err != nil {
-			return coordinator.Role{}, err
-		}
-		if _, ok := doc.Models["review"]; ok {
-			found = true
-		}
+		out = append(out, entry)
 	}
-	if !found {
-		return coordinator.Role{}, fmt.Errorf("missing review role: configure models.review in .kogen/models.yaml or .kogen/local/models.yaml")
-	}
-	root := repo
-	if team == nil {
-		dir, err := os.MkdirTemp("", "doctor-lineup-")
-		if err != nil {
-			return coordinator.Role{}, err
-		}
-		defer os.RemoveAll(dir)
-		local, err := os.ReadFile(filepath.Join(repo, ".kogen/local/models.yaml"))
-		if err != nil {
-			return coordinator.Role{}, err
-		}
-		if err = os.MkdirAll(filepath.Join(dir, ".kogen"), 0700); err != nil {
-			return coordinator.Role{}, err
-		}
-		if err = os.WriteFile(filepath.Join(dir, ".kogen/models.yaml"), local, 0600); err != nil {
-			return coordinator.Role{}, err
-		}
-		root = dir
-	}
-	cfg, err := coordinator.LoadModels(root)
-	if err != nil {
-		return coordinator.Role{}, fmt.Errorf("review role executor or lineup invalid: %w", err)
-	}
-	role := cfg.Roles["review"]
-	switch role.Executor {
-	case "claude-code", "antigravity":
-	case "", "native":
-		if role.Provider != "chatgpt" && role.Provider != "supergrok" {
-			return role, fmt.Errorf("review role has unsupported provider %s", role.Provider)
-		}
-		if role.BaseURL != "" {
-			return role, fmt.Errorf("review role has unsupported base URL")
-		}
-	default:
-		return role, fmt.Errorf("review role has unsupported executor %s", role.Executor)
-	}
-	if strings.TrimSpace(role.Model) == "" || strings.TrimSpace(role.Effort) == "" {
-		return role, fmt.Errorf("review role must specify model and effort in models.review")
-	}
-	return role, nil
+	return out
 }
 
-const reviewSchema = `{"type":"object","properties":{"violations":{"type":"array","items":{"type":"string"}}},"required":["violations"],"additionalProperties":false}`
-
-func modelReview(ctx context.Context, repo, instructions, input string) (string, []string, error) {
-	role, err := reviewRole(repo)
-	if err != nil {
-		return role.Model, nil, err
-	}
-	var requester loop.Requester = &loop.Direct{Session: sys.New()}
-	if role.Executor != "" && role.Executor != "native" {
-		home, e := os.UserHomeDir()
-		if e != nil {
-			return role.Model, nil, e
-		}
-		dir, e := os.MkdirTemp("", "doctor-review-")
-		if e != nil {
-			return role.Model, nil, e
-		}
-		defer os.RemoveAll(dir)
-		root, e := filepath.Abs(repo)
-		if e != nil {
-			return role.Model, nil, e
-		}
-		var adapter executor.Executor
-		if role.Executor == "antigravity" {
-			root = dir
-			adapter = antigravity.NewReadOnly()
-		} else {
-			binary, e := os.Executable()
-			if e != nil {
-				return role.Model, nil, e
-			}
-			token, _ := provider.ClaudeCodeToken(home)
-			adapter = claudecode.New(claudecode.Options{Home: home, HookCommand: []string{binary, claudecode.HookSubcommand}, Token: token})
-		}
-		session, e := adapter.Start(ctx, executor.Task{Role: executor.RoleReview, Root: root, Home: home, Dir: dir, Model: role.Model, Effort: role.Effort, Brief: executor.Brief{Stable: instructions, Dynamic: input}, Schema: json.RawMessage(reviewSchema)}, nil)
-		if e != nil {
-			return role.Model, nil, e
-		}
-		defer session.Close()
-		requester = &executorReview{session: session}
-	}
-	violations, err := runReview(ctx, provider.Role{Provider: role.Provider, Model: role.Model, Effort: role.Effort}, instructions, input, requester)
-	return role.Model, violations, err
-}
-
-type executorReview struct {
-	session executor.Session
-	turns   int
-}
-
-func (r *executorReview) Request(ctx context.Context, req loop.Request) (*provider.Response, []any, error) {
-	var in executor.Input
-	if r.turns > 0 {
-		in.Feedback = req.Input[len(req.Input)-1].(map[string]any)["content"].(string)
-	}
-	result, err := r.session.Round(ctx, in)
+func runInTempDir(ctx context.Context, path string, args []string, env []string, stdin io.Reader) ([]byte, []byte, error) {
+	dir, err := os.MkdirTemp("", "doctor-review-")
 	if err != nil {
 		return nil, nil, err
 	}
-	if result.Ending != executor.EndFinish {
-		return nil, nil, fmt.Errorf("model review did not finish")
+	defer os.RemoveAll(dir)
+	cmd := exec.CommandContext(ctx, path, args...)
+	cmd.Dir = dir
+	cmd.Env = env
+	cmd.Stdin = stdin
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		if cmd.Process == nil {
+			return nil
+		}
+		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		if errors.Is(err, syscall.ESRCH) {
+			return nil
+		}
+		return err
 	}
-	r.turns++
-	response := &provider.Response{}
-	if len(result.Structured) != 0 {
-		response.Items = []map[string]any{{"type": "function_call", "name": "submit_review", "call_id": fmt.Sprintf("review_%d", r.turns), "arguments": string(result.Structured)}}
-	}
-	return response, req.Input, nil
+	cmd.WaitDelay = 5 * time.Second
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err = cmd.Run()
+	return stdout.Bytes(), stderr.Bytes(), err
 }
 
-func runReview(ctx context.Context, role provider.Role, instructions, input string, requester loop.Requester) ([]string, error) {
-	var schema any
-	_ = json.Unmarshal([]byte(reviewSchema), &schema)
-	var submission, previous string
-	var violations []string
-	var problem error
-	g := loop.GoalLoop{
-		Round: loop.Round{
-			Owner: "review", Role: role, Instructions: instructions + " Submit the violations array using submit_review.",
-			Definitions: []any{map[string]any{"type": "function", "name": "submit_review", "description": "Submit the review findings", "parameters": schema}},
-			Terminal:    []string{"submit_review"},
-		},
-		Intent: input, Requester: requester,
-		Hooks: loop.Hooks{
-			AfterResponse: func(_ context.Context, resp *provider.Response, _ []any) error {
-				submission = ""
-				for _, call := range tools.Calls(resp.Items) {
-					if call.Name == "submit_review" {
-						submission = call.Arguments
-					}
-				}
-				return nil
-			},
-		},
-		Goal: func(context.Context) ([]string, error) {
-			if problem != nil && submission == previous {
-				return nil, problem
-			}
-			previous = submission
-			if submission == "" {
-				problem = fmt.Errorf("model review ended without a submission: missing structured output")
-			} else {
-				violations, problem = decodeReview([]byte(submission))
-			}
-			if problem != nil {
-				return []string{problem.Error()}, nil
-			}
-			return nil, nil
-		},
+func selectHarness(ctx context.Context) (reviewHarness, error) {
+	if path, err := exec.LookPath("claude"); err == nil {
+		if claudeSignedIn(ctx, path) {
+			return reviewHarness{name: harnessClaudeCode, path: path, model: claudeModel}, nil
+		}
+		if ctx.Err() != nil {
+			return reviewHarness{}, ctx.Err()
+		}
 	}
-	result, err := g.Run(ctx, []any{map[string]any{"type": "message", "role": "user", "content": input}})
+	if path, err := exec.LookPath("agy"); err == nil {
+		if agySignedIn(ctx, path) {
+			return reviewHarness{name: harnessAntigravity, path: path, model: antigravityModel}, nil
+		}
+		if ctx.Err() != nil {
+			return reviewHarness{}, ctx.Err()
+		}
+	}
+	return reviewHarness{}, fmt.Errorf(noHarnessMessage)
+}
+
+func claudeSignedIn(ctx context.Context, path string) bool {
+	stdout, _, err := runInTempDir(ctx, path, []string{"auth", "status", "--json"}, claudeEnv(), nil)
 	if err != nil {
-		return nil, err
+		return false
 	}
-	if result.Outcome != loop.GoalReached {
-		return nil, problem
+	var status struct {
+		LoggedIn    bool   `json:"loggedIn"`
+		APIProvider string `json:"apiProvider"`
+		AuthMethod  string `json:"authMethod"`
 	}
-	return violations, nil
+	if err := json.Unmarshal(stdout, &status); err != nil {
+		return false
+	}
+	return status.LoggedIn && status.APIProvider == "firstParty" && (status.AuthMethod == "claude.ai" || status.AuthMethod == "oauth_token")
+}
+
+func agySignedIn(ctx context.Context, path string) bool {
+	_, _, err := runInTempDir(ctx, path, []string{"login", "--status"}, nil, nil)
+	return err == nil
+}
+
+func reviewPart(ctx context.Context, h reviewHarness, instructions, input string) (partOutcome, error) {
+	switch h.name {
+	case harnessClaudeCode:
+		return runClaudePart(ctx, h.path, instructions, input)
+	case harnessAntigravity:
+		return runAntigravityPart(ctx, h.path, instructions, input)
+	default:
+		return partOutcome{}, fmt.Errorf(noHarnessMessage)
+	}
+}
+
+func runClaudePart(ctx context.Context, path, instructions, input string) (partOutcome, error) {
+	args := []string{
+		"-p",
+		"--model", claudeModel,
+		"--effort", claudeEffort,
+		"--output-format", "json",
+		"--json-schema", reviewSchema,
+		"--tools", "",
+		"--strict-mcp-config",
+		"--mcp-config", `{"mcpServers":{}}`,
+		"--setting-sources", "",
+		"--no-session-persistence",
+		"--disable-slash-commands",
+		"--system-prompt", instructions,
+	}
+	stdout, stderr, err := runInTempDir(ctx, path, args, claudeEnv(), strings.NewReader(input))
+	if err != nil {
+		if ctx.Err() != nil {
+			return partOutcome{}, ctx.Err()
+		}
+		msg := strings.TrimSpace(string(stderr))
+		if msg != "" {
+			return partOutcome{}, fmt.Errorf("claude-code failed: %w: %s", err, msg)
+		}
+		return partOutcome{}, fmt.Errorf("claude-code failed: %w", err)
+	}
+	var result struct {
+		IsError          bool                       `json:"is_error"`
+		Result           string                     `json:"result"`
+		Errors           []string                   `json:"errors"`
+		ModelUsage       map[string]json.RawMessage `json:"modelUsage"`
+		StructuredOutput json.RawMessage            `json:"structured_output"`
+	}
+	if err := json.Unmarshal(stdout, &result); err != nil {
+		return partOutcome{}, fmt.Errorf("unreadable model response: %w", err)
+	}
+	models := make([]string, 0, len(result.ModelUsage))
+	for name := range result.ModelUsage {
+		models = append(models, name)
+	}
+	if result.IsError {
+		reason := strings.Join(result.Errors, "; ")
+		if reason == "" {
+			reason = result.Result
+		}
+		if reason == "" {
+			reason = "error result"
+		}
+		return partOutcome{models: models}, fmt.Errorf("claude-code error: %s", reason)
+	}
+	trimmed := bytes.TrimSpace(result.StructuredOutput)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return partOutcome{models: models}, fmt.Errorf("model review ended without a submission: missing structured output")
+	}
+	violations, err := decodeReview(trimmed)
+	if err != nil {
+		return partOutcome{models: models}, err
+	}
+	return partOutcome{violations: violations, models: models}, nil
+}
+
+func runAntigravityPart(ctx context.Context, path, instructions, input string) (partOutcome, error) {
+	args := []string{
+		"--model", antigravityModel,
+		"--effort", antigravityEffort,
+		"--mode", "plan",
+		"--input-format", "stream-json",
+		"--output-format", "stream-json",
+		"-p=",
+		"--json-schema", reviewSchema,
+	}
+	content := antigravitySentence + "\n\n" + instructions + "\n\n" + input
+	payload, err := json.Marshal(map[string]any{
+		"event": "user",
+		"message": map[string]any{
+			"role":    "user",
+			"content": content,
+		},
+	})
+	if err != nil {
+		return partOutcome{}, err
+	}
+	payload = append(payload, '\n')
+	stdout, stderr, err := runInTempDir(ctx, path, args, nil, bytes.NewReader(payload))
+	if err != nil {
+		if ctx.Err() != nil {
+			return partOutcome{}, ctx.Err()
+		}
+		msg := strings.TrimSpace(string(stderr))
+		if msg != "" {
+			return partOutcome{}, fmt.Errorf("antigravity failed: %w: %s", err, msg)
+		}
+		return partOutcome{}, fmt.Errorf("antigravity failed: %w", err)
+	}
+	reader := bufio.NewReader(bytes.NewReader(stdout))
+	for {
+		line, readErr := reader.ReadBytes('\n')
+		trimmed := bytes.TrimSpace(line)
+		if len(trimmed) > 0 {
+			var event struct {
+				Event  string `json:"event"`
+				Result struct {
+					Status           string          `json:"status"`
+					StructuredOutput json.RawMessage `json:"structured_output"`
+				} `json:"result"`
+			}
+			if err := json.Unmarshal(trimmed, &event); err != nil {
+				return partOutcome{}, fmt.Errorf("unreadable model response: %w", err)
+			}
+			if event.Event == "result" {
+				if event.Result.Status != "SUCCESS" {
+					return partOutcome{}, fmt.Errorf("antigravity error: status %s", event.Result.Status)
+				}
+				so := bytes.TrimSpace(event.Result.StructuredOutput)
+				if len(so) == 0 || bytes.Equal(so, []byte("null")) {
+					return partOutcome{}, fmt.Errorf("model review ended without a submission: missing structured output")
+				}
+				violations, err := decodeReview(so)
+				if err != nil {
+					return partOutcome{}, err
+				}
+				return partOutcome{violations: violations}, nil
+			}
+		}
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			return partOutcome{}, fmt.Errorf("unreadable model response: %w", readErr)
+		}
+	}
+	return partOutcome{}, fmt.Errorf("model review ended without a result event")
 }
 
 func decodeReview(structured []byte) ([]string, error) {

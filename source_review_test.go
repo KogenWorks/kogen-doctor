@@ -85,9 +85,9 @@ func TestSourcesSymlinkRoot(t *testing.T) {
 		scope      reviewScope
 		want       string
 	}{
-		{"physical", repo, nil, "\nFile .kogen/public.yaml:\nB\n\nFile pkg/a.go:\nA\n"},
-		{"symlink", link, nil, "\nFile .kogen/public.yaml:\nB\n\nFile pkg/a.go:\nA\n"},
-		{"scoped", link, reviewScope{".kogen"}, "\nFile .kogen/public.yaml:\nB\n"},
+		{"physical", repo, nil, "\nFile pkg/a.go:\nA\n"},
+		{"symlink", link, nil, "\nFile pkg/a.go:\nA\n"},
+		{"scoped", link, reviewScope{".kogen"}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := sourceText(t, tc.root, tc.scope); got != tc.want {

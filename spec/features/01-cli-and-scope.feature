@@ -20,7 +20,7 @@ Feature: CLI arguments, exit codes, scoping, exclusions, and part packing
 
   @CLI-2
   Scenario: Exit codes reflect clean review, findings, unwritable output, and invalid args
-    Given a valid repository configured for antigravity review
+    Given a valid repository with one Go file
     When I run kogen-doctor for clean, findings, unwritable output, and missing repo dir cases
     Then exit codes are 0 for clean, 0 for findings, 1 for unwritable output, and 2 for missing repo
 
@@ -31,14 +31,14 @@ Feature: CLI arguments, exit codes, scoping, exclusions, and part packing
     Then folder runs send exact pkg and pkg/sub files and file run sends only pkg/a.go without pkg2
 
   @CLI-4
-  Scenario: Git repository excludes markdown, feature, binary, local, and ignored files
-    Given a Git repository containing source, markdown, feature, binary, local, and ignored files
+  Scenario: Git repository excludes markdown, feature, binary, kogen, and ignored files
+    Given a Git repository containing source, markdown, feature, binary, kogen, and ignored files
     When I run kogen-doctor on the Git repository
     Then it exits 0 and sends only the expected Git source files
 
   @CLI-4
-  Scenario: Non-Git checkout excludes markdown, feature, binary, and local files
-    Given a non-Git repository containing source, markdown, feature, binary, and local files
+  Scenario: Non-Git checkout excludes markdown, feature, binary, and kogen files
+    Given a non-Git repository containing source, markdown, feature, binary, and kogen files
     When I run kogen-doctor on the non-Git repository
     Then it exits 0 and sends only the expected non-Git source files
 

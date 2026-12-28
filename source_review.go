@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"unicode/utf8"
 )
@@ -78,51 +79,78 @@ func sourceParts(repo string, scope reviewScope) ([]sourcePart, []largeFile, err
 // It reports false when the review could not start or a part failed.
 func reviewSource(ctx context.Context, repo string, scope reviewScope) (string, bool) {
 	parts, large, readErr := sourceParts(repo, scope)
-	role, roleErr := reviewRole(repo)
+	harness, harnessErr := selectHarness(ctx)
 	var problems []string
-	if roleErr != nil {
-		problems = append(problems, roleErr.Error())
+	if harnessErr != nil {
+		problems = append(problems, harnessErr.Error())
 	}
 	if readErr != nil {
 		problems = append(problems, "reading repository source: "+readErr.Error())
 	}
 
-	var b strings.Builder
-	fmt.Fprintf(&b, "# Source review of %s\n\nModel: %s\n\nModel judgments can be wrong; confirm each before acting on it.\n\n", repo, role.Model)
+	var body strings.Builder
 	if len(problems) > 0 {
-		writeFailure(&b, strings.Join(problems, "; "))
+		writeFailure(&body, strings.Join(problems, "; "))
 	}
+	modelSet := map[string]bool{}
 	reviewed := 0
 	for i, part := range parts {
-		fmt.Fprintf(&b, "## Part %d\n\nFolders: %s\n\nBytes: %d\n\n", i+1, strings.Join(part.folders, ", "), part.bytes)
+		fmt.Fprintf(&body, "## Part %d\n\nFolders: %s\n\nBytes: %d\n\n", i+1, strings.Join(part.folders, ", "), part.bytes)
 		// An interrupted run starts no further session; its report is not written.
 		if len(problems) > 0 || ctx.Err() != nil {
 			continue
 		}
 		input := fmt.Sprintf("Rules:\n%s\n\nRepository source files:\n%s", sourceRules, part.files)
-		_, violations, err := modelReview(ctx, repo, sourceInstructions, input)
+		outcome, err := reviewPart(ctx, harness, sourceInstructions, input)
+		for _, m := range outcome.models {
+			if m != "" {
+				modelSet[m] = true
+			}
+		}
 		if err != nil {
-			writeFailure(&b, err.Error())
+			writeFailure(&body, err.Error())
 			continue
 		}
 		reviewed++
-		if len(violations) == 0 {
-			b.WriteString("The model reported no violations.\n\n")
+		if len(outcome.violations) == 0 {
+			body.WriteString("The model reported no violations.\n\n")
 			continue
 		}
-		for _, finding := range violations {
-			fmt.Fprintf(&b, "- %s\n", oneLine(finding))
+		for _, finding := range outcome.violations {
+			fmt.Fprintf(&body, "- %s\n", oneLine(finding))
 		}
-		b.WriteString("\n")
+		body.WriteString("\n")
 	}
 	if len(large) > 0 {
-		b.WriteString("## Not reviewed\n\n")
+		body.WriteString("## Not reviewed\n\n")
 		for _, file := range large {
-			fmt.Fprintf(&b, "- %s: %d bytes, above the limit of %d bytes\n", file.path, file.bytes, partLimit)
+			fmt.Fprintf(&body, "- %s: %d bytes, above the limit of %d bytes\n", file.path, file.bytes, partLimit)
 		}
-		b.WriteString("\n")
+		body.WriteString("\n")
 	}
-	fmt.Fprintf(&b, "reviewed %d of %d parts\n", reviewed, len(parts))
+	fmt.Fprintf(&body, "reviewed %d of %d parts\n", reviewed, len(parts))
+
+	model := harness.model
+	if harness.name == harnessClaudeCode && len(modelSet) > 0 {
+		names := make([]string, 0, len(modelSet))
+		for name := range modelSet {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		model = strings.Join(names, ", ")
+	}
+	modelLine := "Model:"
+	if model != "" {
+		modelLine += " " + model
+	}
+	harnessLine := "Harness:"
+	if harness.name != "" {
+		harnessLine += " " + harness.name
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "# Source review of %s\n\n%s\n\n%s\n\nModel judgments can be wrong; confirm each before acting on it.\n\n", repo, modelLine, harnessLine)
+	b.WriteString(body.String())
 	return b.String(), len(problems) == 0 && reviewed == len(parts)
 }
 

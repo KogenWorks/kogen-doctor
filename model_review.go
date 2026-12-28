@@ -11,11 +11,13 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
 
 const (
+	termGrace           = 5 * time.Second
 	harnessClaudeCode   = "claude-code"
 	harnessAntigravity  = "antigravity"
 	claudeModel         = "sonnet"
@@ -82,21 +84,55 @@ func runInTempDir(ctx context.Context, path string, args []string, env []string,
 	cmd.Env = env
 	cmd.Stdin = stdin
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	stopped := make(chan struct{})
+	var (
+		cancelMu sync.Mutex
+		killDone chan struct{}
+	)
 	cmd.Cancel = func() error {
 		if cmd.Process == nil {
 			return nil
 		}
-		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		pgid := cmd.Process.Pid
+		err := syscall.Kill(-pgid, syscall.SIGTERM)
 		if errors.Is(err, syscall.ESRCH) {
 			return nil
 		}
+		cancelMu.Lock()
+		select {
+		case <-stopped:
+			cancelMu.Unlock()
+			return err
+		default:
+		}
+		if killDone == nil {
+			killDone = make(chan struct{})
+			go func() {
+				defer close(killDone)
+				timer := time.NewTimer(termGrace)
+				defer timer.Stop()
+				select {
+				case <-timer.C:
+					_ = syscall.Kill(-pgid, syscall.SIGKILL)
+				case <-stopped:
+				}
+			}()
+		}
+		cancelMu.Unlock()
 		return err
 	}
-	cmd.WaitDelay = 5 * time.Second
+	cmd.WaitDelay = termGrace
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err = cmd.Run()
+	cancelMu.Lock()
+	close(stopped)
+	done := killDone
+	cancelMu.Unlock()
+	if done != nil {
+		<-done
+	}
 	return stdout.Bytes(), stderr.Bytes(), err
 }
 

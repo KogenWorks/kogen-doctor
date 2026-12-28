@@ -17,7 +17,7 @@ type interruptedError struct {
 }
 
 func (e *interruptedError) Error() string {
-	return "interrupted: " + e.sig.String()
+	return "interrupted by " + e.sig.String()
 }
 
 func (e *interruptedError) exitCode() int {

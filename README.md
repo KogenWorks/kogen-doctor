@@ -2,6 +2,8 @@
 
 A check-up of a repository's source that finds faults its own checks miss. It only reports; it never edits code.
 
+Doctor has no configuration file.
+
 ## Install
 
 ```sh

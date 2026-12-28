@@ -2,9 +2,13 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -109,5 +113,43 @@ func TestOutputWriteFailure(t *testing.T) {
 	code := run([]string{repo, "--out", filepath.Join(repo, "absent", "report.md")}, &stdout, &stderr)
 	if code != 1 || strings.Count(stderr.String(), "\n") != 1 || !strings.Contains(stderr.String(), "report.md") {
 		t.Fatalf("code=%d stderr=%q", code, stderr.String())
+	}
+}
+func TestWatchSignalsFirstSignalWins(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		first    syscall.Signal
+		second   syscall.Signal
+		wantCode int
+		wantMsg  string
+	}{
+		{"SIGINT then SIGTERM", syscall.SIGINT, syscall.SIGTERM, 130, "interrupted by interrupt"},
+		{"SIGTERM then SIGHUP", syscall.SIGTERM, syscall.SIGHUP, 143, "interrupted by terminated"},
+		{"SIGHUP then SIGINT", syscall.SIGHUP, syscall.SIGINT, 129, "interrupted by hangup"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			guard := make(chan os.Signal, 2)
+			signal.Notify(guard, tc.first, tc.second)
+			defer signal.Stop(guard)
+			ctx, stop, interrupted := watchSignals(context.Background())
+			defer stop()
+			if err := syscall.Kill(os.Getpid(), tc.first); err != nil {
+				t.Fatalf("send first signal %v: %v", tc.first, err)
+			}
+			<-ctx.Done()
+			<-guard
+			if err := syscall.Kill(os.Getpid(), tc.second); err != nil {
+				t.Fatalf("send second signal %v: %v", tc.second, err)
+			}
+			<-guard
+			stop()
+			var got *interruptedError
+			if !errors.As(interrupted(), &got) {
+				t.Fatalf("got %v, want *interruptedError", interrupted())
+			}
+			if got.exitCode() != tc.wantCode || got.Error() != tc.wantMsg {
+				t.Fatalf("got code=%d msg=%q, want code=%d msg=%q", got.exitCode(), got.Error(), tc.wantCode, tc.wantMsg)
+			}
+		})
 	}
 }

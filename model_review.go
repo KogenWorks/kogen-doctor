@@ -21,9 +21,9 @@ const (
 	harnessClaudeCode   = "claude-code"
 	harnessAntigravity  = "antigravity"
 	claudeModel         = "sonnet"
-	claudeEffort        = "high"
-	antigravityModel    = "gemini-4-neon"
-	antigravityEffort   = "high"
+	claudeEffort        = "low"
+	antigravityModel    = "gemini-4-hydrogen"
+	antigravityEffort   = "low"
 	antigravitySentence = "Do not use tools and do not wait for plan approval. Answer with the structured output."
 	reviewSchema        = `{"type":"object","properties":{"violations":{"type":"array","items":{"type":"string"}}},"required":["violations"],"additionalProperties":false}`
 	noHarnessMessage    = "no signed-in model found: sign in to Claude Code (claude) or Antigravity (agy)"

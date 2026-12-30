@@ -53,7 +53,7 @@ func TestHarnessSelectionAndPrecedence(t *testing.T) {
 			claudeExit:  0,
 			agyExit:     0,
 			wantHarness: "antigravity",
-			wantModel:   "gemini-4-neon",
+			wantModel:   "gemini-4-hydrogen",
 			wantOK:      true,
 		},
 		{
@@ -62,7 +62,7 @@ func TestHarnessSelectionAndPrecedence(t *testing.T) {
 			claudeExit:  0,
 			agyExit:     0,
 			wantHarness: "antigravity",
-			wantModel:   "gemini-4-neon",
+			wantModel:   "gemini-4-hydrogen",
 			wantOK:      true,
 		},
 		{
@@ -71,7 +71,7 @@ func TestHarnessSelectionAndPrecedence(t *testing.T) {
 			claudeExit:  0,
 			agyExit:     0,
 			wantHarness: "antigravity",
-			wantModel:   "gemini-4-neon",
+			wantModel:   "gemini-4-hydrogen",
 			wantOK:      true,
 		},
 		{
@@ -205,7 +205,7 @@ printf '%s\n' '{"type":"result","is_error":false,"modelUsage":{"z-model":{},"a-m
 	wantArgs := []string{
 		"-p",
 		"--model", "sonnet",
-		"--effort", "high",
+		"--effort", "low",
 		"--output-format", "json",
 		"--json-schema", reviewSchema,
 		"--tools", "",
@@ -295,8 +295,8 @@ printf '%s\n' '{"event":"result","result":{"status":"SUCCESS","structured_output
 	if !complete || !strings.HasSuffix(report, "reviewed 1 of 1 parts\n") {
 		t.Fatalf("got incomplete report: %s", report)
 	}
-	if !strings.Contains(report, "\nModel: gemini-4-neon\n\nHarness: antigravity\n") {
-		t.Fatalf("got report=%s, want gemini-4-neon and antigravity", report)
+	if !strings.Contains(report, "\nModel: gemini-4-hydrogen\n\nHarness: antigravity\n") {
+		t.Fatalf("got report=%s, want gemini-4-hydrogen and antigravity", report)
 	}
 	envData, err := os.ReadFile(filepath.Join(logDir, "agy.env"))
 	if err != nil {
@@ -311,8 +311,8 @@ printf '%s\n' '{"event":"result","result":{"status":"SUCCESS","structured_output
 	}
 	argv := strings.Split(strings.TrimSuffix(string(argvBytes), "\n"), "\n")
 	wantArgs := []string{
-		"--model", "gemini-4-neon",
-		"--effort", "high",
+		"--model", "gemini-4-hydrogen",
+		"--effort", "low",
 		"--mode", "plan",
 		"--input-format", "stream-json",
 		"--output-format", "stream-json",

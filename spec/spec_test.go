@@ -600,9 +600,9 @@ func buildBindings() map[string]stepFn {
 		},
 		"each run selects the expected harness and model and ignores the lineup marker": func(t *testing.T, s *scenarioState) {
 			wants := map[string]struct{ route, harness, model, argModel, argEffort string }{
-				"claude": {"claude", "claude-code", "stub-sonnet", "sonnet", "high"},
-				"agy":    {"agy", "antigravity", "gemini-4-neon", "gemini-4-neon", "high"},
-				"oauth":  {"claude", "claude-code", "stub-sonnet", "sonnet", "high"},
+				"claude": {"claude", "claude-code", "stub-sonnet", "sonnet", "low"},
+				"agy":    {"agy", "antigravity", "gemini-4-hydrogen", "gemini-4-hydrogen", "low"},
+				"oauth":  {"claude", "claude-code", "stub-sonnet", "sonnet", "low"},
 			}
 			for name, want := range wants {
 				res := s.results[name]

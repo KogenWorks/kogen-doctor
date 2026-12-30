@@ -28,8 +28,8 @@ Every report contains:
 - It chooses the first signed-in program on `PATH`:
   1. `claude`, when `claude auth status --json` exits `0` with `loggedIn: true`, `apiProvider: "firstParty"`, and `authMethod` equal to `"claude.ai"` or `"oauth_token"`.
   2. `agy`, when `agy login --status` exits `0`.
-- For Claude Code, the 13 API key, cloud account, and parent session environment variables are removed for both calls, `--model sonnet` and `--effort high` are passed, and `Model:` lists the sorted keys of `modelUsage` across all parts joined with `, ` (falling back to `sonnet`).
-- For Antigravity, the environment is unchanged, `--model gemini-4-neon`, `--effort high`, and `--mode plan` are passed without `--dangerously-skip-permissions`, and `Model:` is `gemini-4-neon`.
+- For Claude Code, the 13 API key, cloud account, and parent session environment variables are removed for both calls, `--model sonnet` and `--effort low` are passed, and `Model:` lists the sorted keys of `modelUsage` across all parts joined with `, ` (falling back to `sonnet`).
+- For Antigravity, the environment is unchanged, `--model gemini-4-hydrogen`, `--effort low`, and `--mode plan` are passed without `--dangerously-skip-permissions`, and `Model:` is `gemini-4-hydrogen`.
 
 ## REV-3: No signed-in model fails once with zero calls
 

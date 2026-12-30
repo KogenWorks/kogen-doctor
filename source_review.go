@@ -79,6 +79,7 @@ func sourceParts(repo string, scope reviewScope) ([]sourcePart, []largeFile, err
 // It reports false when the review could not start or a part failed.
 func reviewSource(ctx context.Context, repo string, scope reviewScope) (string, bool) {
 	parts, large, readErr := sourceParts(repo, scope)
+	repoFindings, repoErr := repoChecks(repo)
 	harness, harnessErr := selectHarness(ctx)
 	var problems []string
 	if harnessErr != nil {
@@ -86,6 +87,9 @@ func reviewSource(ctx context.Context, repo string, scope reviewScope) (string, 
 	}
 	if readErr != nil {
 		problems = append(problems, "reading repository source: "+readErr.Error())
+	}
+	if repoErr != nil {
+		problems = append(problems, "checking repository state: "+repoErr.Error())
 	}
 
 	var body strings.Builder
@@ -125,6 +129,13 @@ func reviewSource(ctx context.Context, repo string, scope reviewScope) (string, 
 		body.WriteString("## Not reviewed\n\n")
 		for _, file := range large {
 			fmt.Fprintf(&body, "- %s: %d bytes, above the limit of %d bytes\n", file.path, file.bytes, partLimit)
+		}
+		body.WriteString("\n")
+	}
+	if len(repoFindings) > 0 {
+		body.WriteString("## Repository checks\n\n")
+		for _, finding := range repoFindings {
+			fmt.Fprintf(&body, "- %s\n", oneLine(finding))
 		}
 		body.WriteString("\n")
 	}

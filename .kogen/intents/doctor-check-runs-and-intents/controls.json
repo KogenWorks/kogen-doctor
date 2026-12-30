@@ -1,0 +1,61 @@
+{
+  "correct": {
+    "files": {
+      "source_review.go": {
+        "patch": "--- a/source_review.go\n+++ b/source_review.go\n@@ -3,8 +3,10 @@\n import (\n \t\"bytes\"\n \t\"context\"\n+\t\"errors\"\n \t\"fmt\"\n \t\"os\"\n+\t\"os/exec\"\n \t\"path/filepath\"\n \t\"slices\"\n \t\"sort\"\n@@ -69,15 +71,49 @@\n \treturn parts, large, err\n }\n \n+func repoCheckFindings(repo string) ([]string, error) {\n+\troot, err := filepath.EvalSymlinks(repo)\n+\tif err != nil {\n+\t\treturn nil, err\n+\t}\n+\tif _, err := os.Lstat(filepath.Join(root, \".git\")); err != nil {\n+\t\tif os.IsNotExist(err) {\n+\t\t\treturn nil, nil\n+\t\t}\n+\t\treturn nil, err\n+\t}\n+\tvar findings []string\n+\tignoreCmd := exec.Command(\"git\", \"check-ignore\", \"-q\", \".kogen/runs/\")\n+\tignoreCmd.Dir = root\n+\tif err := ignoreCmd.Run(); err != nil {\n+\t\tvar exitErr *exec.ExitError\n+\t\tif !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {\n+\t\t\treturn nil, err\n+\t\t}\n+\t\tfindings = append(findings, \".kogen/runs/ is not ignored in .gitignore\")\n+\t}\n+\tlsCmd := exec.Command(\"git\", \"ls-files\", \"-z\", \"--\", \".kogen/intents/\")\n+\tlsCmd.Dir = root\n+\toutput, err := lsCmd.Output()\n+\tif err != nil {\n+\t\treturn nil, err\n+\t}\n+\tfor _, name := range strings.Split(string(output), \"\\x00\") {\n+\t\tif name != \"\" {\n+\t\t\tfindings = append(findings, \"tracked intent file: \"+name)\n+\t\t}\n+\t}\n+\treturn findings, nil\n+}\n+\n // reviewSource reviews the parts one after the other and returns the report.\n // It reports false when the review could not start or a part failed.\n func reviewSource(ctx context.Context, repo string, scope reviewScope) (string, bool) {\n+\trepoFindings, repoErr := repoCheckFindings(repo)\n \tparts, large, readErr := sourceParts(repo, scope)\n \tharness, harnessErr := selectHarness(ctx)\n \tvar problems []string\n \tif harnessErr != nil {\n \t\tproblems = append(problems, harnessErr.Error())\n \t}\n \tif readErr != nil {\n \t\tproblems = append(problems, \"reading repository source: \"+readErr.Error())\n \t}\n+\tif repoErr != nil {\n+\t\tproblems = append(problems, \"checking repository: \"+repoErr.Error())\n+\t}\n \n \tvar body strings.Builder\n \tif len(problems) > 0 {\n@@ -122,6 +158,13 @@\n \t\t}\n \t\tbody.WriteString(\"\\n\")\n \t}\n+\tif len(repoFindings) > 0 {\n+\t\tbody.WriteString(\"## Repository checks\\n\\n\")\n+\t\tfor _, finding := range repoFindings {\n+\t\t\tfmt.Fprintf(&body, \"- %s\\n\", oneLine(finding))\n+\t\t}\n+\t\tbody.WriteString(\"\\n\")\n+\t}\n \tfmt.Fprintf(&body, \"reviewed %d of %d parts\\n\", reviewed, len(parts))\n \n \tmodel := harness.model\n"
+      }
+    }
+  },
+  "wrong": [
+    {
+      "name": "omit runs ignore check",
+      "scenario": "Missing runs ignore rule is reported",
+      "step": "Then doctor-check-runs-and-intents: it exits 0 and reports \".kogen/runs/\" without mentioning \".kogen/intents/\"",
+      "files": {
+        "source_review.go": {
+          "patch": "--- a/source_review.go\n+++ b/source_review.go\n@@ -3,7 +3,6 @@\n import (\n \t\"bytes\"\n \t\"context\"\n-\t\"errors\"\n \t\"fmt\"\n \t\"os\"\n \t\"os/exec\"\n@@ -83,15 +82,6 @@\n \t\treturn nil, err\n \t}\n \tvar findings []string\n-\tignoreCmd := exec.Command(\"git\", \"check-ignore\", \"-q\", \".kogen/runs/\")\n-\tignoreCmd.Dir = root\n-\tif err := ignoreCmd.Run(); err != nil {\n-\t\tvar exitErr *exec.ExitError\n-\t\tif !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {\n-\t\t\treturn nil, err\n-\t\t}\n-\t\tfindings = append(findings, \".kogen/runs/ is not ignored in .gitignore\")\n-\t}\n \tlsCmd := exec.Command(\"git\", \"ls-files\", \"-z\", \"--\", \".kogen/intents/\")\n \tlsCmd.Dir = root\n \toutput, err := lsCmd.Output()\n"
+        }
+      }
+    },
+    {
+      "name": "omit tracked intents check",
+      "scenario": "Tracked intents file is reported without deletion",
+      "step": "Then doctor-check-runs-and-intents: it exits 0 and reports \".kogen/intents/sample/intent.md\" without mentioning \".kogen/runs/\"",
+      "files": {
+        "source_review.go": {
+          "patch": "--- a/source_review.go\n+++ b/source_review.go\n@@ -92,17 +92,6 @@\n \t\t}\n \t\tfindings = append(findings, \".kogen/runs/ is not ignored in .gitignore\")\n \t}\n-\tlsCmd := exec.Command(\"git\", \"ls-files\", \"-z\", \"--\", \".kogen/intents/\")\n-\tlsCmd.Dir = root\n-\toutput, err := lsCmd.Output()\n-\tif err != nil {\n-\t\treturn nil, err\n-\t}\n-\tfor _, name := range strings.Split(string(output), \"\\x00\") {\n-\t\tif name != \"\" {\n-\t\t\tfindings = append(findings, \"tracked intent file: \"+name)\n-\t\t}\n-\t}\n \treturn findings, nil\n }\n \n"
+        }
+      }
+    },
+    {
+      "name": "always report missing runs ignore",
+      "scenario": "Clean repository reports neither finding",
+      "step": "Then doctor-check-runs-and-intents: it exits 0 and reports neither \".kogen/runs/\" nor \".kogen/intents/\"",
+      "files": {
+        "source_review.go": {
+          "patch": "--- a/source_review.go\n+++ b/source_review.go\n@@ -3,7 +3,6 @@\n import (\n \t\"bytes\"\n \t\"context\"\n-\t\"errors\"\n \t\"fmt\"\n \t\"os\"\n \t\"os/exec\"\n@@ -83,15 +82,7 @@\n \t\treturn nil, err\n \t}\n \tvar findings []string\n-\tignoreCmd := exec.Command(\"git\", \"check-ignore\", \"-q\", \".kogen/runs/\")\n-\tignoreCmd.Dir = root\n-\tif err := ignoreCmd.Run(); err != nil {\n-\t\tvar exitErr *exec.ExitError\n-\t\tif !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {\n-\t\t\treturn nil, err\n-\t\t}\n-\t\tfindings = append(findings, \".kogen/runs/ is not ignored in .gitignore\")\n-\t}\n+\tfindings = append(findings, \".kogen/runs/ is not ignored in .gitignore\")\n \tlsCmd := exec.Command(\"git\", \"ls-files\", \"-z\", \"--\", \".kogen/intents/\")\n \tlsCmd.Dir = root\n \toutput, err := lsCmd.Output()\n"
+        }
+      }
+    },
+    {
+      "name": "early return after missing runs ignore",
+      "scenario": "Both missing runs ignore rule and tracked intents are reported",
+      "step": "Then doctor-check-runs-and-intents: it exits 0 and reports both \".kogen/runs/\" and \".kogen/intents/sample/intent.md\"",
+      "files": {
+        "source_review.go": {
+          "patch": "--- a/source_review.go\n+++ b/source_review.go\n@@ -91,6 +91,7 @@\n \t\t\treturn nil, err\n \t\t}\n \t\tfindings = append(findings, \".kogen/runs/ is not ignored in .gitignore\")\n+\t\treturn findings, nil\n \t}\n \tlsCmd := exec.Command(\"git\", \"ls-files\", \"-z\", \"--\", \".kogen/intents/\")\n \tlsCmd.Dir = root\n"
+        }
+      }
+    },
+    {
+      "name": "delete tracked intents file",
+      "scenario": "Tracked intents file is reported without deletion",
+      "step": "And doctor-check-runs-and-intents: the tracked file \".kogen/intents/sample/intent.md\" still exists on disk and in Git",
+      "files": {
+        "source_review.go": {
+          "patch": "--- a/source_review.go\n+++ b/source_review.go\n@@ -101,6 +101,7 @@\n \tfor _, name := range strings.Split(string(output), \"\\x00\") {\n \t\tif name != \"\" {\n \t\t\tfindings = append(findings, \"tracked intent file: \"+name)\n+\t\t\t_ = os.Remove(filepath.Join(root, filepath.FromSlash(name)))\n \t\t}\n \t}\n \treturn findings, nil\n"
+        }
+      }
+    }
+  ]
+}
